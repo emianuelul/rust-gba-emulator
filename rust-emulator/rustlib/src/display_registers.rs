@@ -1,3 +1,5 @@
+use core::panic;
+
 use crate::{memory_area::GBAMemory, register};
 
 pub const DISPCNT_ADDR: u32 = 0x04000000;
@@ -139,3 +141,42 @@ register!(
         palette_number: u16 => BGMAP_TILEDATA_PALETTE_NUMBER,
     }
 );
+
+const BG2X_ADDR: u32 = 0x0400_0028;
+const BG2Y_ADDR: u32 = 0x0400_002C;
+
+const BG3X_ADDR: u32 = 0x0400_0038;
+const BG3Y_ADDR: u32 = 0x0400_003C;
+
+pub fn get_bgx(memory: &GBAMemory, which: u8) -> i32 {
+    match which {
+        2 => ((memory.read32(BG2X_ADDR).0 as i32) << 4) >> 4,
+        3 => ((memory.read32(BG3X_ADDR).0 as i32) << 4) >> 4,
+        _ => {
+            panic!("INVALID BGX INDEX {which}")
+        }
+    }
+}
+
+pub fn get_bgy(memory: &GBAMemory, which: u8) -> i32 {
+    match which {
+        2 => ((memory.read32(BG2Y_ADDR).0 as i32) << 4) >> 4,
+        3 => ((memory.read32(BG3Y_ADDR).0 as i32) << 4) >> 4,
+        _ => {
+            panic!("INVALID BGY INDEX {which}")
+        }
+    }
+}
+
+const BG2PX_ADDR: u32 = 0x0400_0020;
+const BG3PX_ADDR: u32 = 0x0400_0030;
+
+pub fn get_bgpx(memory: &GBAMemory, which_bg: u8, which_par: u8) -> i16 {
+    match which_bg {
+        2 => memory.read16(BG2PX_ADDR + (which_par as u32 - 1) * 2).0 as i16,
+        3 => memory.read16(BG3PX_ADDR + (which_par as u32 - 1) * 2).0 as i16,
+        _ => {
+            panic!("INVALID BGXP {which_bg}")
+        }
+    }
+}

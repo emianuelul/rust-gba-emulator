@@ -1,6 +1,6 @@
 use crate::bgmodes_draw::{
-    bgm0_draw_scanline, bgm1_draw_scanline, bgm3_draw_scanline, bgm4_draw_scanline,
-    bgm5_draw_scanline, BGLayer,
+    BGLayer, bgm0_draw_scanline, bgm1_draw_scanline, bgm2_draw_scanline, bgm3_draw_scanline,
+    bgm4_draw_scanline, bgm5_draw_scanline,
 };
 
 use crate::constants::{
@@ -8,8 +8,8 @@ use crate::constants::{
 };
 
 use crate::display_registers::{
-    get_bgxcnt, get_bgxhofs, get_bgxvofs, RegDispcnt, RegDispstat, RegVcount, DISPCNT_ADDR,
-    DISPSTAT_ADDR, VCOUNT_ADDR,
+    DISPCNT_ADDR, DISPSTAT_ADDR, RegDispcnt, RegDispstat, RegVcount, VCOUNT_ADDR, get_bgxcnt,
+    get_bgxhofs, get_bgxvofs,
 };
 
 use crate::memory_area::GBAMemory;
@@ -132,7 +132,6 @@ impl PPU {
                         // 1 - text
                         // 2 - affine
 
-                        println!("BGM 1 not implemented");
                         bgm1_draw_scanline(memory, screen_y, &mut layers)
                     }
 
@@ -140,8 +139,7 @@ impl PPU {
                         // 2 - affine
                         // 3 - affine
 
-                        println!("BGM 2 not implemented");
-                        [0; HDRAW_PIXELS as usize].to_vec()
+                        bgm2_draw_scanline(memory, screen_y, &mut layers)
                     }
 
                     _ => {
