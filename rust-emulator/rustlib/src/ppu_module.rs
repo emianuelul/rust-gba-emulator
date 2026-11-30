@@ -1,6 +1,6 @@
 use crate::bgmodes_draw::{
-    BGLayer, bgm0_draw_scanline, bgm1_draw_scanline, bgm2_draw_scanline, bgm3_draw_scanline,
-    bgm4_draw_scanline, bgm5_draw_scanline,
+    bgm0_draw_scanline, bgm1_draw_scanline, bgm2_draw_scanline, bgm3_draw_scanline,
+    bgm4_draw_scanline, bgm5_draw_scanline, BGLayer,
 };
 
 use crate::constants::{
@@ -8,13 +8,13 @@ use crate::constants::{
 };
 
 use crate::display_registers::{
-    DISPCNT_ADDR, DISPSTAT_ADDR, RegDispcnt, RegDispstat, RegVcount, VCOUNT_ADDR, get_bgxcnt,
-    get_bgxhofs, get_bgxvofs,
+    get_bgxcnt, get_bgxhofs, get_bgxvofs, RegDispcnt, RegDispstat, RegVcount, DISPCNT_ADDR,
+    DISPSTAT_ADDR, VCOUNT_ADDR,
 };
 
 use crate::memory_area::GBAMemory;
 
-pub struct PPU {
+pub struct Ppu {
     pub display: GBADisplay,
     cycles: usize,
 }
@@ -38,18 +38,18 @@ impl Default for GBADisplay {
 }
 
 // init
-impl PPU {
+impl Ppu {
     pub fn new() -> Self {
-        PPU {
+        Ppu {
             display: GBADisplay::new(),
             cycles: 0,
         }
     }
 }
 
-impl Default for PPU {
-    fn default() -> PPU {
-        PPU::new()
+impl Default for Ppu {
+    fn default() -> Ppu {
+        Ppu::new()
     }
 }
 
@@ -109,7 +109,7 @@ fn init_layers(memory: &GBAMemory, active_layers: Vec<u8>, bg_mode: u8) -> Vec<B
     result
 }
 
-impl PPU {
+impl Ppu {
     fn draw_scanline(&mut self, memory: &mut GBAMemory, screen_y: u8) {
         let dispcnt: RegDispcnt = memory.read16(DISPCNT_ADDR).0.into();
         let scanline: Vec<u32> = match dispcnt.bg_mode {
@@ -189,7 +189,7 @@ impl PPU {
     }
 }
 
-impl PPU {
+impl Ppu {
     pub fn step(&mut self, memory: &mut GBAMemory, clk: u32) -> bool {
         let mut frame_ready: bool = false;
         self.cycles += clk as usize;

@@ -12,9 +12,8 @@ const WAITCNT_WS2_SECOND: (usize, usize) = (10, 1);
 const WAITCNT_PHI: (usize, usize) = (11, 2);
 const WAITCNT_PREFETCH: (usize, usize) = (14, 1);
 const WAITCNT_GAMEPAK_TYPE: (usize, usize) = (15, 1);
-
 register!(
-    WAITCNT: u32 {
+    RegWaitcnt: u32 {
         sram_wait: u8 => WAITCNT_SRAM_WAIT,
         ws0_first: u8 => WAITCNT_WS0_FIRST,
         ws0_second: bool => WAITCNT_WS0_SECOND,
@@ -33,9 +32,8 @@ const IMC_DISABLE_IE_WRAM: (usize, usize) = (0, 1);
 const IMC_DISABLE_CGB_BOOTROM: (usize, usize) = (3, 1);
 const IMC_ENABLE_WRAM: (usize, usize) = (5, 1);
 const IMC_WAITCNT_EWRAM: (usize, usize) = (24, 4);
-
 register! {
-    InternalMemCnt: u32 {
+    RegImc: u32 {
         disable_ie_wram: bool => IMC_DISABLE_IE_WRAM,
         disable_cgb_bootrom: bool => IMC_DISABLE_CGB_BOOTROM,
         enable_ewram: bool => IMC_ENABLE_WRAM,
@@ -48,7 +46,7 @@ const N_WAIT_TIMES: [u32; 4] = [4, 3, 2, 8];
 impl GBAMemory {
     pub fn update_imc_cache(&mut self) {
         let raw = self.read32(IMC_ADDR).0;
-        let imc: InternalMemCnt = raw.into();
+        let imc: RegImc = raw.into();
 
         if imc.waitcnt_ewram == 15 {
             tracing::error!("EWRAM Wait = LOCKUP");
@@ -63,7 +61,7 @@ impl GBAMemory {
 
     pub fn update_waitcnt_cache(&mut self) {
         let raw = self.read32(WAITCNT_ADDR).0;
-        let waitcnt: WAITCNT = raw.into();
+        let waitcnt: RegWaitcnt = raw.into();
 
         let n0 = N_WAIT_TIMES[waitcnt.ws0_first as usize];
         let s0 = if waitcnt.ws0_second {

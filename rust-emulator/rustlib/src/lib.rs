@@ -1,21 +1,23 @@
 use wasm_bindgen::prelude::wasm_bindgen;
 
 mod bgmodes_draw;
-pub mod constants;
 mod cpu;
-pub mod display_registers;
 mod display_test;
+mod interrupt_registers;
 mod keypad_input_registers;
 mod memory_area;
-pub mod ppu_module;
-pub mod register_macro;
-pub mod system_ctrl_registers;
-pub mod utility_fns;
+
+mod constants;
+mod display_registers;
+mod ppu_module;
+mod register_macro;
+mod system_ctrl_registers;
+mod utility_fns;
 
 use crate::cpu::Cpu;
 use crate::keypad_input_registers::{RegKeycnt, RegKeyinput, KEYCNT_ADDR, KEYINPUT_ADDR};
 use crate::memory_area::GBAMemory;
-use crate::ppu_module::PPU;
+use crate::ppu_module::Ppu;
 use std::sync::Once;
 
 static INIT: Once = Once::new();
@@ -62,7 +64,7 @@ fn init_keyinput(memory: &mut GBAMemory) {
 pub struct GBAEngine {
     memory: GBAMemory,
     cpu: Cpu,
-    ppu: PPU,
+    ppu: Ppu,
     pending_clk: u32,
 }
 
@@ -73,7 +75,7 @@ impl GBAEngine {
         let mut engine = GBAEngine {
             memory: GBAMemory::new(rom_data),
             cpu: Cpu::new(),
-            ppu: PPU::new(),
+            ppu: Ppu::new(),
             pending_clk: 0,
         };
 
