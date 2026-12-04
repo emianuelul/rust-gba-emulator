@@ -1,5 +1,6 @@
 use super::GBAMemory;
 use crate::interrupt_registers::IF_ADDR;
+use crate::logging::targets;
 use crate::system_ctrl_registers::WAITCNT_ADDR;
 use crate::utility_fns::{align16, align32, is_imc, touches_addr};
 use tracing::{error, warn};
@@ -52,11 +53,11 @@ impl GBAMemory {
 
             // Unused Mem Areas
             0x00004000..=0x01FFFFFF | 0x04000400..=0x04FFFFFF => {
-                warn!("Accessing unused memory addr: {:x?}", addr);
+                warn!(target: targets::MEMORY, "Accessing unused memory addr: {:#x?}", addr);
             }
 
             _ => {
-                error!("Couldn't write to addr {:x?} from internal memory", addr)
+                error!(target: targets::MEMORY, "Couldn't write to addr {:#x?} in internal memory", addr)
             }
         }
     }
@@ -111,7 +112,7 @@ impl GBAMemory {
             }
 
             _ => {
-                error!("Couldn't write addr {:x?} from display memory", addr)
+                error!(target: targets::MEMORY, "Couldn't write addr {:#x?} in display memory", addr)
             }
         }
     }
@@ -137,7 +138,7 @@ impl GBAMemory {
     fn write8_external(&mut self, addr: u32, data: u8) {
         match addr {
             0x08000000..=0x0DFFFFFF => {
-                warn!("Tried to write to ROM memory");
+                warn!(target: targets::MEMORY, "Tried to write to ROM memory");
             }
 
             0x0E000000..=0x0FFFFFFF => {
@@ -146,14 +147,14 @@ impl GBAMemory {
             }
 
             _ => {
-                error!("Couldn't write addr {:x?} from external memory", addr)
+                error!(target: targets::MEMORY, "Couldn't write addr {:#x?} in external memory", addr)
             }
         }
     }
 
     fn write16_external(&mut self, addr: u32, data: u16) {
         if (0x08000000u32..=0x0DFFFFFFu32).contains(&addr) {
-            warn!("Tried to write 16bit to ROM memory");
+            warn!(target: targets::MEMORY, "Tried to write 16bit to ROM memory");
             return;
         }
 
@@ -164,7 +165,7 @@ impl GBAMemory {
 
     fn write32_external(&mut self, addr: u32, data: u32) {
         if (0x08000000u32..=0x0DFFFFFFu32).contains(&addr) {
-            warn!("Tried to write 32bit to ROM memory");
+            warn!(target: targets::MEMORY, "Tried to write 32bit to ROM memory");
             return;
         }
 
@@ -184,7 +185,7 @@ impl GBAMemory {
             0x00000000..=0x04FFFFFF => {
                 self.write8_internal(addr, data);
                 if touches_addr(WAITCNT_ADDR, addr, 1) {
-                    tracing::debug!("WAITCNT UPDATED!");
+                    tracing::debug!(target: targets::MEMORY, "WAITCNT updated");
                     self.update_waitcnt_cache();
                 } else if is_imc(addr) {
                     self.update_imc_cache();
@@ -200,7 +201,8 @@ impl GBAMemory {
             }
 
             _ => error!(
-                "Couldn't write 8bit value from addr {:x?} from anywhere in memory",
+                target: targets::MEMORY,
+                "Couldn't write 8bit value to addr {:#x?} anywhere in memory",
                 addr
             ),
         }
@@ -217,7 +219,7 @@ impl GBAMemory {
             0x00000000..=0x04FFFFFF => {
                 self.write16_internal(addr, data);
                 if touches_addr(WAITCNT_ADDR, addr, 2) {
-                    tracing::debug!("WAITCNT UPDATED!");
+                    tracing::debug!(target: targets::MEMORY, "WAITCNT updated");
                     self.update_waitcnt_cache();
                 } else if is_imc(addr) {
                     self.update_imc_cache();
@@ -233,7 +235,8 @@ impl GBAMemory {
             }
 
             _ => error!(
-                "Couldn't write 16bit value from addr {:x?} from anywhere in memory",
+                target: targets::MEMORY,
+                "Couldn't write 16bit value to addr {:#x?} anywhere in memory",
                 addr
             ),
         }
@@ -250,7 +253,7 @@ impl GBAMemory {
             0x00000000..=0x04FFFFFF => {
                 self.write32_internal(addr, data);
                 if touches_addr(WAITCNT_ADDR, addr, 4) {
-                    tracing::debug!("WAITCNT UPDATED!");
+                    tracing::debug!(target: targets::MEMORY, "WAITCNT updated");
                     self.update_waitcnt_cache();
                 } else if is_imc(addr) {
                     self.update_imc_cache();
@@ -266,7 +269,8 @@ impl GBAMemory {
             }
 
             _ => error!(
-                "Couldn't write 32bit value from addr {:x?} from anywhere in memory",
+                target: targets::MEMORY,
+                "Couldn't write 32bit value to addr {:#x?} anywhere in memory",
                 addr
             ),
         }

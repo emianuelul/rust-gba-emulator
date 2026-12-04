@@ -1,8 +1,9 @@
 use crate::constants::*;
+use crate::logging::targets;
 use crate::memory_area::*;
 use crate::utility_fns::mul_get_m;
 use bitmatch::bitmatch;
-use tracing::error;
+use tracing::{debug_span, error};
 
 use super::Cpu;
 
@@ -10,6 +11,14 @@ use super::Cpu;
 impl Cpu {
     #[bitmatch]
     pub fn thumb_decode_execute(&mut self, memory: &mut GBAMemory, instruction: u32) -> u32 {
+        let _thumb_span = debug_span!(
+            target: targets::THUMB,
+            "thumb",
+            pc = %format_args!("{:#010X}", self.registers.pc),
+            instr = %format_args!("{instruction:#06X}")
+        )
+        .entered();
+
         let mut clk: u32 = 0;
 
         #[bitmatch]
@@ -131,7 +140,7 @@ impl Cpu {
 
             // THUMB SWI
             "11011111_nnnnnnnn" => {
-                tracing::warn!("Called THUMB SWI but it's not implemented");
+                tracing::warn!(target: targets::THUMB, "SWI called (not implemented)");
                 // clk += 2S + 1N
             }
 
@@ -141,7 +150,8 @@ impl Cpu {
                 let offset = (((o as i8) as i32) << 1) as u32;
 
                 tracing::debug!(
-                    "THUMB: Conditional Branch cond:{:01X} offset:{:+}",
+                    target: targets::THUMB,
+                    "Conditional Branch cond:{:#03X} offset:{:+}",
                     c,
                     offset
                 );
@@ -153,7 +163,7 @@ impl Cpu {
                 let offset = (((((n << 5) as i16) >> 5) as i32) << 1) as u32;
                 let dest = self.registers.pc.wrapping_add(2).wrapping_add(offset) & !1;
 
-                tracing::debug!("THUMB: B <PC + offset:{:+} = {:08X}>", offset, dest);
+                tracing::debug!(target: targets::THUMB, "B <PC + offset:{:+} = {:#010X}>", offset, dest);
                 self.registers.pc = dest;
 
                 clk += self.get_refill_clk(memory, dest);
@@ -164,7 +174,8 @@ impl Cpu {
                 let imm = ((((n << 5) as i16 as i32) >> 5) << 12) as u32;
                 let data = self.registers.pc.wrapping_add(2).wrapping_add(imm);
                 tracing::debug!(
-                    "THUMB: Long Branch LR = <PC + offset:{:+} = {:08X}>",
+                    target: targets::THUMB,
+                    "Long Branch LR = <PC + offset:{:+} = {:#010X}>",
                     imm,
                     data
                 );
@@ -178,7 +189,8 @@ impl Cpu {
                 let lr_data = self.registers.pc | 1;
 
                 tracing::debug!(
-                    "THUMB: BL nn:{} | PC = LR + {}; LR = {}",
+                    target: targets::THUMB,
+                    "BL nn:{} | PC = LR + {}; LR = {}",
                     imm,
                     pc_data,
                     lr_data
@@ -191,7 +203,7 @@ impl Cpu {
             }
 
             _ => {
-                error!("invalid thumb instructio detected: {:b}", instruction)
+                error!(target: targets::THUMB, "Invalid THUMB instruction: {:#018b}", instruction)
             }
         }
 
@@ -1296,7 +1308,7 @@ impl Cpu {
         match opcode {
             // stmia
             0 => {
-                tracing::debug!("THUMB: STMIA Rb{} rlist:{:?}", rb, rlist);
+                tracing::debug!(target: targets::THUMB, "STMIA Rb{} rlist:{:?}", rb, rlist);
                 let init_addr = self.get_register_value(rb);
                 let mut addr = init_addr;
                 let end_base_value = if empty {

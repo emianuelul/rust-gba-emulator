@@ -12,8 +12,8 @@ use crate::display_registers::{
     DISPSTAT_ADDR, VCOUNT_ADDR,
 };
 
+use crate::interrupt_registers::raise_interrupt;
 use crate::interrupt_registers::IfInterrupts::{HBLANK, VBLANK, VCOUNTERMATCH};
-use crate::interrupt_registers::{raise_interrupt, RegIf, IF_ADDR};
 use crate::memory_area::GBAMemory;
 
 pub struct Ppu {
@@ -184,10 +184,6 @@ impl Ppu {
 
             self.display.screen[arr_index] = scanline[i as usize];
         }
-    }
-
-    pub fn get_frame(&self) -> [u32; 240 * 160] {
-        self.display.screen
     }
 }
 

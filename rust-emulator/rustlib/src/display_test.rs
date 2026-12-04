@@ -9,7 +9,7 @@ mod test {
         let test = "/Users/iemi/Downloads/bin/m3_demo.gba";
         let rom = std::fs::read(test).expect("Test not found");
 
-        let mut gba = GBAEngine::new(rom, false);
+        let mut gba = GBAEngine::new(rom, vec![]);
 
         loop {
             gba.step();

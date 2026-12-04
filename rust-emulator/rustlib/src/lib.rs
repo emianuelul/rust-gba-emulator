@@ -9,13 +9,14 @@ mod memory_area;
 
 mod constants;
 mod display_registers;
+mod logging;
 mod ppu_module;
 mod register_macro;
 mod system_ctrl_registers;
 mod utility_fns;
 
 use crate::cpu::Cpu;
-use crate::keypad_input_registers::{RegKeycnt, RegKeyinput, KEYCNT_ADDR, KEYINPUT_ADDR};
+use crate::keypad_input_registers::{KEYCNT_ADDR, KEYINPUT_ADDR, RegKeycnt, RegKeyinput};
 use crate::memory_area::GBAMemory;
 use crate::ppu_module::Ppu;
 use std::sync::Once;
@@ -71,7 +72,7 @@ pub struct GBAEngine {
 #[wasm_bindgen]
 impl GBAEngine {
     #[wasm_bindgen(constructor)]
-    pub fn new(rom_data: Vec<u8>, debug: bool) -> Self {
+    pub fn new(rom_data: Vec<u8>, log_categories: Vec<u8>) -> Self {
         let mut engine = GBAEngine {
             memory: GBAMemory::new(rom_data),
             cpu: Cpu::new(),
@@ -79,9 +80,13 @@ impl GBAEngine {
             pending_clk: 0,
         };
 
-        if debug {
+        // Each slot is a category flag (non-zero = enabled). `u8` is used
+        // because wasm-bindgen cannot marshal a `Vec<bool>` across the boundary.
+        let enabled: Vec<bool> = log_categories.iter().map(|&flag| flag != 0).collect();
+
+        if enabled.iter().any(|&on| on) {
             INIT.call_once(|| {
-                tracing_wasm::set_as_global_default();
+                crate::logging::init_browser_tracing(&enabled);
                 std::panic::set_hook(Box::new(|info| {
                     tracing::error!("{info}");
                 }));

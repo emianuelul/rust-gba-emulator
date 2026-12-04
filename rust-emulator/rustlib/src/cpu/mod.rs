@@ -1,9 +1,10 @@
-use crate::interrupt_registers::{RegIme, IE_ADDR, IF_ADDR};
+use crate::interrupt_registers::{IE_ADDR, IF_ADDR, RegIme};
+use crate::logging::targets;
 use crate::memory_area::GBAMemory;
 use crate::{constants::*, interrupt_registers::IME_ADDR};
 use bitmatch::bitmatch;
 use std::collections::HashMap;
-use tracing::{error, warn};
+use tracing::{debug_span, error, warn};
 
 mod arm_opcode_tests;
 mod arm_ops;
@@ -137,7 +138,7 @@ impl Cpu {
             PC => self.registers.pc = data,
 
             _ => {
-                error!("CPU Register read index out of bounds: {}", index);
+                error!(target: targets::CPU, "CPU register write index out of bounds: {}", index);
             }
         }
     }
@@ -164,7 +165,7 @@ impl Cpu {
             PC => self.registers.pc = data,
 
             _ => {
-                error!("CPU Register read index out of bounds: {}", index);
+                error!(target: targets::CPU, "CPU register write index out of bounds: {}", index);
             }
         }
     }
@@ -192,7 +193,7 @@ impl Cpu {
             PC => self.registers.pc,
 
             _ => {
-                error!("CPU Register read index out of bounds: {}", index);
+                error!(target: targets::CPU, "CPU register read index out of bounds: {}", index);
                 0
             }
         }
@@ -214,7 +215,7 @@ impl Cpu {
             PC => self.registers.pc,
 
             _ => {
-                error!("CPU Register read index out of bounds: {}", index);
+                error!(target: targets::CPU, "CPU register read index out of bounds: {}", index);
                 0
             }
         }
@@ -266,7 +267,7 @@ impl Cpu {
             0b11011 => CPUMode::Undefined,
             0b11111 => CPUMode::Sys,
             _ => {
-                error!("Mode bits are set in invalid formation: {:x?}", m40);
+                error!(target: targets::CPU, "Mode bits are set in invalid formation: {:x?}", m40);
                 CPUMode::Undefined
             }
         }
@@ -355,7 +356,7 @@ impl Cpu {
 
             // NV
             _ => {
-                warn!("Never condition code found");
+                warn!(target: targets::CPU, "Never condition code found");
                 false
             }
         }
@@ -398,7 +399,20 @@ impl Cpu {
 impl Cpu {
     #[bitmatch]
     pub fn step(&mut self, memory: &mut GBAMemory) -> u32 {
+        let pc = self.registers.pc;
+        let state = match self.get_cpu_state() {
+            CPUState::Arm => "ARM",
+            CPUState::Thumb => "THUMB",
+        };
+        let _cpu_span =
+            debug_span!(target: targets::CPU, "cpu", pc = %format_args!("{pc:#010X}"), state)
+                .entered();
+
         if self.check_interrupt_pending(memory) {
+            let _irq_span =
+                debug_span!(target: targets::INTERRUPT, "irq_entry", pc = %format_args!("{pc:#010X}"))
+                    .entered();
+            tracing::debug!(target: targets::INTERRUPT, "IRQ pending -> entering IRQ mode");
             self.enter_irq_mode();
             return IRQ_ENTRY_CLK;
         }

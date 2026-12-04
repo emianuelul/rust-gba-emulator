@@ -1,14 +1,23 @@
 use super::{CPUMode, Cpu};
 use crate::constants::*;
+use crate::logging::targets;
 use crate::memory_area::*;
 use crate::utility_fns::mul_get_m;
 use bitmatch::bitmatch;
-use tracing::{error, warn};
+use tracing::{debug_span, error, warn};
 
 // ARM Debug Execute Logic
 impl Cpu {
     #[bitmatch]
     pub fn arm_decode_execute(&mut self, memory: &mut GBAMemory, instruction: u32) -> u32 {
+        let _arm_span = debug_span!(
+            target: targets::ARM,
+            "arm",
+            pc = %format_args!("{:#010X}", self.registers.pc),
+            instr = %format_args!("{instruction:#010X}")
+        )
+        .entered();
+
         #[bitmatch]
         let "cccc_????????????????????????????" = instruction;
         let mut clk: u32 = 0;
@@ -32,7 +41,7 @@ impl Cpu {
 
                 // SWI
                 "????_1111_nnnnnnnnnnnnnnnnnnnnnnnn" => {
-                    tracing::warn!("Called SWI (not implemented)");
+                    tracing::warn!(target: targets::ARM, "SWI called (not implemented)");
                     // 2S + 1N
                 }
 
@@ -186,7 +195,7 @@ impl Cpu {
                 // SDT - LDR STR (i = 1) (shifted immediate offset)
                 "????_01_1_p_u_b_x_o_nnnn_dddd_iiiii_ss_0_mmmm" => {
                     if m as usize == PC {
-                        error!("Called SDR/LDR with I = 1 and Rm = PC");
+                        error!(target: targets::ARM, "LDR/STR with I=1 used PC as Rm");
                     } else {
                         let rm_value = self.get_register_value(m as usize);
                         let shifted = self.sdt_apply_shift(rm_value, i as u8, s as u8);
@@ -280,7 +289,7 @@ impl Cpu {
                 }
 
                 _ => {
-                    error!("Invalid ARM instruction detected: {:b}", instruction);
+                    error!(target: targets::ARM, "Invalid ARM instruction: {:#034b}", instruction);
                 }
             }
         }
@@ -298,14 +307,14 @@ impl Cpu {
     fn b_execute_op(&mut self, op: u8, n: u32) {
         if op == 0 {
             // B
-            tracing::debug!("ARM: B #{:08X}", n);
+            tracing::debug!(target: targets::ARM, "B #{:#010X}", n);
             self.registers.pc = ((self.registers.pc as i32)
                 .wrapping_add(4)
                 .wrapping_add(self.b_convert_u24_to_i32(n) * 4))
                 as u32;
         } else {
             // BL
-            tracing::debug!("ARM: BL #{:08X}", n);
+            tracing::debug!(target: targets::ARM, "BL #{:#010X}", n);
             self.set_register_value(LR, self.registers.pc);
             self.registers.pc = ((self.registers.pc as i32)
                 .wrapping_add(4)
@@ -315,7 +324,7 @@ impl Cpu {
     }
 
     fn b_execute_bx(&mut self, n: u8) {
-        tracing::debug!("ARM: BX R{}", n);
+        tracing::debug!(target: targets::ARM, "BX R{}", n);
         if n == 15 {
             self.registers.pc = self.registers.pc.wrapping_add(4);
         }
