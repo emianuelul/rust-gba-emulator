@@ -1,4 +1,5 @@
 use super::GBAMemory;
+use crate::interrupt_registers::IF_ADDR;
 use crate::system_ctrl_registers::WAITCNT_ADDR;
 use crate::utility_fns::{align16, align32, is_imc, touches_addr};
 use tracing::{error, warn};
@@ -40,7 +41,11 @@ impl GBAMemory {
             // EDGECASE
             0x04000000..=0x040003FF => {
                 let index = (addr - 0x04000000) as usize;
-                self.internal.io_registers[index] = data;
+                if matches!(addr, 0x0400_0202 | 0x0400_0203) {
+                    self.internal.io_registers[index] &= !data;
+                } else {
+                    self.internal.io_registers[index] = data;
+                }
             }
 
             // write to imc
@@ -72,6 +77,14 @@ impl GBAMemory {
         self.write8_internal(addr + 1, bytes[1]);
         self.write8_internal(addr + 2, bytes[2]);
         self.write8_internal(addr + 3, bytes[3]);
+    }
+
+    pub fn raise_if_interrupt(&mut self, register_data: u16) {
+        let bytes = register_data.to_le_bytes();
+        let index = (IF_ADDR - 0x04000000) as usize;
+
+        self.internal.io_registers[index] |= bytes[0];
+        self.internal.io_registers[index + 1] |= bytes[1];
     }
 }
 

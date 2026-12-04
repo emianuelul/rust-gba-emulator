@@ -12,6 +12,8 @@ use crate::display_registers::{
     DISPSTAT_ADDR, VCOUNT_ADDR,
 };
 
+use crate::interrupt_registers::IfInterrupts::{HBLANK, VBLANK, VCOUNTERMATCH};
+use crate::interrupt_registers::{raise_interrupt, RegIf, IF_ADDR};
 use crate::memory_area::GBAMemory;
 
 pub struct Ppu {
@@ -191,29 +193,27 @@ impl Ppu {
 
 impl Ppu {
     pub fn step(&mut self, memory: &mut GBAMemory, clk: u32) -> bool {
-        let mut frame_ready: bool = false;
+        let mut frame_ready = false;
         self.cycles += clk as usize;
 
         let mut dispstat: RegDispstat = memory.read16(DISPSTAT_ADDR).0.into();
         let mut vcount: RegVcount = memory.read16(VCOUNT_ADDR).0.into();
 
-        // transition from HDRAW to HBLANK
         if self.cycles >= HDRAW_CYCLES as usize && !dispstat.hblank_flag {
             if vcount.current_scanline < VDRAW_LINES {
                 self.draw_scanline(memory, vcount.current_scanline);
             }
             dispstat.hblank_flag = true;
+            if dispstat.hblank_irq_enable {
+                raise_interrupt(memory, HBLANK);
+            }
         }
 
-        // Handle HBlank and advance VBlank
         if self.cycles >= SCANLINE_CYCLES as usize {
             self.cycles -= SCANLINE_CYCLES as usize;
-
             dispstat.hblank_flag = false;
 
             let next = vcount.current_scanline + 1;
-
-            // reset drawing frame if on last line
             if next >= VBLANK_LINES + VDRAW_LINES {
                 vcount.current_scanline = 0;
                 dispstat.vblank_flag = false;
@@ -222,10 +222,18 @@ impl Ppu {
                 if next == VDRAW_LINES {
                     dispstat.vblank_flag = true;
                     frame_ready = true;
+                    if dispstat.vblank_irq_enable {
+                        raise_interrupt(memory, VBLANK);
+                    }
                 }
             }
 
-            dispstat.vcounter_flag = vcount.current_scanline == dispstat.vcount_setting;
+            let matched = vcount.current_scanline == dispstat.vcount_setting;
+            if matched && !dispstat.vcounter_flag && dispstat.vcounter_irq_enable {
+                raise_interrupt(memory, VCOUNTERMATCH);
+            }
+            dispstat.vcounter_flag = matched;
+
             memory.write16(VCOUNT_ADDR, vcount.into());
         }
 

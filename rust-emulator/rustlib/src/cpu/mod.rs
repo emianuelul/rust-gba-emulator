@@ -1,5 +1,6 @@
-use crate::constants::*;
+use crate::interrupt_registers::{RegIe, RegIf, RegIme, IE_ADDR, IF_ADDR};
 use crate::memory_area::GBAMemory;
+use crate::{constants::*, interrupt_registers::IME_ADDR};
 use bitmatch::bitmatch;
 use std::collections::HashMap;
 use tracing::{error, warn};
@@ -10,8 +11,6 @@ mod arm_timing_tests;
 mod thumb_opcode_tests;
 mod thumb_ops;
 mod thumb_timing_tests;
-
-// REMINDER: PC IS ADVANCED AFTER FETCH; OPERATIONS USE, BASICALLY, THE OLD PC
 
 #[derive(Hash, Eq, PartialEq, Debug)]
 pub enum CPUMode {
@@ -371,9 +370,30 @@ impl Cpu {
 impl Cpu {
     #[bitmatch]
     pub fn step(&mut self, memory: &mut GBAMemory) -> u32 {
+        if self.check_interrupt_pending(memory) {}
+
         let (instruction, mut clk) = self.cpu_fetch(memory);
         clk += self.cpu_decode_execute(memory, instruction);
 
         clk
+    }
+
+    fn check_interrupt_pending(&self, memory: &GBAMemory) -> bool {
+        let ime: RegIme = memory.read32(IME_ADDR).0.into();
+        let ie: u16 = memory.read16(IE_ADDR).0;
+        let if_: u16 = memory.read16(IF_ADDR).0;
+
+        ime.enable && (ie & if_) == 0 && self.get_cpsr_bit(IRQ_FLAG) == 0
+    }
+
+    fn enter_irq_mode(&mut self, memory: &mut GBAMemory) {
+        // return adr is lr_irq - 4
+        // save cpsr to spsr
+        // switch cpu to irq moe
+        // set irq to 1
+        // switch to arm state
+        // jump to irq vector
+
+        self.set_cpsr_bit(index, value);
     }
 }
