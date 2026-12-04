@@ -437,10 +437,8 @@ impl Cpu {
 
                 if s == 1 {
                     self.alu_set_n_z_flags(data);
-
                     let c_bit = !rn_value.overflowing_sub(op2).1 as u8;
                     let v_bit = i32::overflowing_sub(rn_value as i32, op2 as i32).1 as u8;
-
                     self.set_cpsr_bit(C_FLAG, c_bit);
                     self.set_cpsr_bit(V_FLAG, v_bit);
                 }

@@ -10,12 +10,8 @@ impl GBAMemory {
         match addr {
             // EDGECASE
             0x00000000..=0x00003FFF => {
-                warn!(
-                    "Attempted to write to BIOS which is Read-Only | {:x?} <- {:x?}",
-                    addr, data
-                );
-                // let index = addr as usize;
-                // self.bios[index] = data;
+                let index = addr as usize;
+                self.internal.bios[index] = data;
             }
 
             0x02000000..=0x02FFFFFF => {

@@ -1,4 +1,4 @@
-use crate::interrupt_registers::{RegIe, RegIf, RegIme, IE_ADDR, IF_ADDR};
+use crate::interrupt_registers::{RegIme, IE_ADDR, IF_ADDR};
 use crate::memory_area::GBAMemory;
 use crate::{constants::*, interrupt_registers::IME_ADDR};
 use bitmatch::bitmatch;
@@ -243,6 +243,13 @@ impl Cpu {
         }
     }
 
+    pub fn set_cpu_state(&mut self, into_state: CPUState) {
+        match into_state {
+            CPUState::Arm => self.set_cpsr_bit(T_FLAG, 0),
+            CPUState::Thumb => self.set_cpsr_bit(T_FLAG, 1),
+        }
+    }
+
     pub fn get_cpu_mode(&self) -> CPUMode {
         let m40: u8 = (self.get_cpsr_bit(4) << 4)
             | (self.get_cpsr_bit(3) << 3)
@@ -263,6 +270,27 @@ impl Cpu {
                 CPUMode::Undefined
             }
         }
+    }
+
+    pub fn set_cpu_mode(&mut self, into_mode: CPUMode) {
+        let (m4, m3, m2, m1, m0): (u8, u8, u8, u8, u8) = match into_mode {
+            CPUMode::User => (1, 0, 0, 0, 0),
+            CPUMode::Fiq => (1, 0, 0, 0, 1),
+            CPUMode::Irq => (1, 0, 0, 1, 0),
+            CPUMode::Supervisor => (1, 0, 0, 1, 1),
+            CPUMode::Abort => (1, 0, 1, 1, 1),
+            CPUMode::Undefined => (1, 1, 0, 1, 1),
+            CPUMode::Sys => (1, 1, 1, 1, 1),
+            _ => {
+                unreachable!();
+            }
+        };
+
+        self.set_cpsr_bit(4, m4);
+        self.set_cpsr_bit(3, m3);
+        self.set_cpsr_bit(2, m2);
+        self.set_cpsr_bit(1, m1);
+        self.set_cpsr_bit(0, m0);
     }
 
     pub fn get_effective_cpu_mode(&self) -> CPUMode {
@@ -370,7 +398,10 @@ impl Cpu {
 impl Cpu {
     #[bitmatch]
     pub fn step(&mut self, memory: &mut GBAMemory) -> u32 {
-        if self.check_interrupt_pending(memory) {}
+        if self.check_interrupt_pending(memory) {
+            self.enter_irq_mode();
+            return IRQ_ENTRY_CLK;
+        }
 
         let (instruction, mut clk) = self.cpu_fetch(memory);
         clk += self.cpu_decode_execute(memory, instruction);
@@ -383,17 +414,17 @@ impl Cpu {
         let ie: u16 = memory.read16(IE_ADDR).0;
         let if_: u16 = memory.read16(IF_ADDR).0;
 
-        ime.enable && (ie & if_) == 0 && self.get_cpsr_bit(IRQ_FLAG) == 0
+        ime.enable && (ie & if_) != 0 && self.get_cpsr_bit(IRQ_FLAG) == 0
     }
 
-    fn enter_irq_mode(&mut self, memory: &mut GBAMemory) {
-        // return adr is lr_irq - 4
-        // save cpsr to spsr
-        // switch cpu to irq moe
-        // set irq to 1
-        // switch to arm state
-        // jump to irq vector
-
-        self.set_cpsr_bit(index, value);
+    fn enter_irq_mode(&mut self) {
+        let saved_cpsr = self.cpsr;
+        let return_addr = self.registers.pc.wrapping_add(4);
+        self.set_cpu_mode(CPUMode::Irq);
+        self.set_register_value(14, return_addr);
+        self.spsr.insert(CPUMode::Irq, saved_cpsr);
+        self.set_cpsr_bit(IRQ_FLAG, 1);
+        self.set_cpu_state(CPUState::Arm);
+        self.registers.pc = 0x18;
     }
 }
