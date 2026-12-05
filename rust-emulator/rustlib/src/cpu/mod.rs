@@ -415,9 +415,9 @@ impl Cpu {
                     .entered();
             tracing::debug!(target: targets::INTERRUPT, "IRQ pending -> entering IRQ mode");
 
-            self.enter_irq_mode();
+            self.enter_irq_mode(memory);
 
-            return IRQ_ENTRY_CLK;
+            return self.get_refill_clk(memory, 0x18);
         }
 
         let (instruction, mut clk) = self.cpu_fetch(memory);
@@ -434,10 +434,21 @@ impl Cpu {
         ime.enable && (ie & if_) != 0 && self.get_cpsr_bit(IRQ_FLAG) == 0
     }
 
-    fn enter_irq_mode(&mut self) {
+    fn enter_irq_mode(&mut self, memory: &GBAMemory) {
         let saved_cpsr = self.cpsr;
         let return_addr = self.registers.pc.wrapping_add(4);
         self.set_cpu_mode(CPUMode::Irq);
+
+        tracing::error!(
+            "IRQ ENTER: from_cpsr={:08X} new_mode={:?} I-bit={} SP_irq={:08X} IF={:04X} IE={:04X}",
+            saved_cpsr,
+            self.get_cpu_mode(),
+            self.get_cpsr_bit(IRQ_FLAG),
+            self.get_register_value(13),
+            memory.peek16(IF_ADDR),
+            memory.peek16(IE_ADDR),
+        );
+
         self.set_register_value(14, return_addr);
         self.spsr.insert(CPUMode::Irq, saved_cpsr);
         self.set_cpsr_bit(IRQ_FLAG, 1);
