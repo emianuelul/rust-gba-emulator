@@ -5,7 +5,8 @@ const W = 240;
 const H = 160;
 const FRAME_MS = 1000 / 59.7275;
 const MAX_STEPS_PER_FRAME = 1_000_000;
-const DEBUG = false;
+// cpu, arm, thumb, memory, interrupt
+const DEBUG = [0, 0, 0, 0, 1];
 
 const KEY_MAP: Record<string, number> = {
   KeyK: 0, // A
@@ -79,6 +80,7 @@ export default function App() {
     }
 
     function onKeyDown(e: KeyboardEvent) {
+      console.log("pressed key" + e.code);
       const key = KEY_MAP[e.code];
       if (key === undefined) return;
       e.preventDefault();
@@ -154,7 +156,7 @@ export default function App() {
     heldRef.current.clear(); // new engine starts with all keys released
 
     const rom = new Uint8Array(await file.arrayBuffer());
-    engineRef.current = new GBAEngine(rom, DEBUG);
+    engineRef.current = new GBAEngine(rom, new Uint8Array(DEBUG));
     setRomName(file.name);
     setPaused(false);
 

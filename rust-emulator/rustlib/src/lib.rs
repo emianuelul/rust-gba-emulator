@@ -9,6 +9,7 @@ mod memory_area;
 
 mod constants;
 mod display_registers;
+mod gba_bios;
 mod logging;
 mod ppu_module;
 mod register_macro;
@@ -73,6 +74,7 @@ pub struct GBAEngine {
 impl GBAEngine {
     #[wasm_bindgen(constructor)]
     pub fn new(rom_data: Vec<u8>, log_categories: Vec<u8>) -> Self {
+        console_error_panic_hook::set_once();
         let mut engine = GBAEngine {
             memory: GBAMemory::new(rom_data),
             cpu: Cpu::new(),
