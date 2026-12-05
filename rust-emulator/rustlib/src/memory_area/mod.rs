@@ -204,6 +204,23 @@ impl GBAMemory {
     }
 }
 
+fn inject_irq_handler(memory: &mut GBAMemory) {
+    // B 0x128
+    memory.write32(0x18, 0xEA000042);
+    // STMFD R13!, R0-R3, R12, R14
+    memory.write32(0x128, 0xE92D500F);
+    // MOV R0, 0x0400_0000
+    memory.write32(0x128 + 4, 0xE3A00301);
+    // ADD R14, R15, 0x0
+    memory.write32(0x128 + 8, 0xE28FE000);
+    // LDR R15, [R0, -0x4]
+    memory.write32(0x128 + 12, 0xE510F004);
+    // LDMFD R13!, R0-R3, R12, R14
+    memory.write32(0x128 + 16, 0xE8BD500F);
+    // SUBS R15, R14, 0x4
+    memory.write32(0x128 + 20, 0xE25EF004);
+}
+
 const TEMP_WAITCNT: u16 = 0x4317;
 const TEMP_IMC: u32 = 0x0D000020;
 impl GBAMemory {
@@ -220,15 +237,8 @@ impl GBAMemory {
         // REMOVE: AFTER BIOS INIT
         returned.write16(WAITCNT_ADDR, TEMP_WAITCNT);
         returned.write32(IMC_ADDR, TEMP_IMC);
+        inject_irq_handler(&mut returned);
 
         returned
-    }
-
-    pub fn get_rom_size(&self) -> usize {
-        self.external.rom.len()
-    }
-
-    pub fn get_rom_end_addr(&self) -> usize {
-        0x08000000 + self.external.rom.len()
     }
 }

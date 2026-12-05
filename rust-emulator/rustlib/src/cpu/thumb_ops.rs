@@ -140,8 +140,8 @@ impl Cpu {
 
             // THUMB SWI
             "11011111_nnnnnnnn" => {
-                tracing::warn!(target: targets::THUMB, "SWI called (not implemented)");
-                // clk += 2S + 1N
+                tracing::error!("SWI 0x{:02X}", n);
+                // requires refill
             }
 
             // conditional branch

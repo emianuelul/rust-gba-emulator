@@ -16,7 +16,7 @@ mod system_ctrl_registers;
 mod utility_fns;
 
 use crate::cpu::Cpu;
-use crate::keypad_input_registers::{KEYCNT_ADDR, KEYINPUT_ADDR, RegKeycnt, RegKeyinput};
+use crate::keypad_input_registers::{RegKeycnt, RegKeyinput, KEYCNT_ADDR, KEYINPUT_ADDR};
 use crate::memory_area::GBAMemory;
 use crate::ppu_module::Ppu;
 use std::sync::Once;

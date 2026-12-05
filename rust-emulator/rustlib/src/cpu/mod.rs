@@ -1,4 +1,4 @@
-use crate::interrupt_registers::{IE_ADDR, IF_ADDR, RegIme};
+use crate::interrupt_registers::{RegIme, IE_ADDR, IF_ADDR};
 use crate::logging::targets;
 use crate::memory_area::GBAMemory;
 use crate::{constants::*, interrupt_registers::IME_ADDR};
@@ -367,6 +367,7 @@ impl Cpu {
 impl Cpu {
     fn cpu_fetch(&mut self, memory: &mut GBAMemory) -> (u32, u32) {
         let pc = self.get_register_value(PC);
+
         match self.get_cpu_state() {
             CPUState::Arm => {
                 let instruction = memory.peek32(pc);
@@ -413,7 +414,9 @@ impl Cpu {
                 debug_span!(target: targets::INTERRUPT, "irq_entry", pc = %format_args!("{pc:#010X}"))
                     .entered();
             tracing::debug!(target: targets::INTERRUPT, "IRQ pending -> entering IRQ mode");
+
             self.enter_irq_mode();
+
             return IRQ_ENTRY_CLK;
         }
 

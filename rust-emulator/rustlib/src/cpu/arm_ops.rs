@@ -41,8 +41,8 @@ impl Cpu {
 
                 // SWI
                 "????_1111_nnnnnnnnnnnnnnnnnnnnnnnn" => {
-                    tracing::warn!(target: targets::ARM, "SWI called (not implemented)");
-                    // 2S + 1N
+                    tracing::warn!("SWI 0x{:02X}", n);
+                    // requires refill
                 }
 
                 // PSR Transfer (i = 1, MSR)
@@ -1630,8 +1630,6 @@ impl Cpu {
                 if flags[3] == 1 && !rlist.contains(&rn) {
                     self.set_register_value(rn, writeback_addr);
                 }
-
-                // clk += nS + 1N + 1I
             }
 
             _ => {

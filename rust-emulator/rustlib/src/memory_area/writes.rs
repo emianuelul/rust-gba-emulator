@@ -63,12 +63,20 @@ impl GBAMemory {
     }
 
     fn write16_internal(&mut self, addr: u32, data: u16) {
+        if (0x040000B0..=0x040000DF).contains(&addr) {
+            tracing::warn!("DMA reg write: addr={:08X} data={:08X}", addr, data);
+        }
+
         let bytes = data.to_le_bytes();
         self.write8_internal(addr, bytes[0]);
         self.write8_internal(addr + 1, bytes[1]);
     }
 
     fn write32_internal(&mut self, addr: u32, data: u32) {
+        if (0x040000B0..=0x040000DF).contains(&addr) {
+            tracing::warn!("DMA reg write: addr={:08X} data={:08X}", addr, data);
+        }
+
         let bytes = data.to_le_bytes();
         self.write8_internal(addr, bytes[0]);
         self.write8_internal(addr + 1, bytes[1]);
