@@ -1,20 +1,23 @@
-use crate::bgmodes_draw::{
+mod bgmodes_draw;
+pub mod registers;
+
+use crate::ppu::bgmodes_draw::{
     bgm0_draw_scanline, bgm1_draw_scanline, bgm2_draw_scanline, bgm3_draw_scanline,
     bgm4_draw_scanline, bgm5_draw_scanline, BGLayer,
 };
 
-use crate::constants::{
+use crate::util::constants::{
     HDRAW_CYCLES, HDRAW_PIXELS, KB, SCANLINE_CYCLES, VBLANK_LINES, VDRAW_LINES, VRAM_START,
 };
 
-use crate::display_registers::{
+use crate::ppu::registers::{
     get_bgxcnt, get_bgxhofs, get_bgxvofs, RegDispcnt, RegDispstat, RegVcount, DISPCNT_ADDR,
     DISPSTAT_ADDR, VCOUNT_ADDR,
 };
 
-use crate::interrupt_registers::raise_interrupt;
-use crate::interrupt_registers::IfInterrupts::{HBLANK, VBLANK, VCOUNTERMATCH};
-use crate::memory_area::GBAMemory;
+use crate::interrupt::registers::raise_interrupt;
+use crate::interrupt::registers::IfInterrupts::{HBLANK, VBLANK, VCOUNTERMATCH};
+use crate::memory::GBAMemory;
 
 pub struct Ppu {
     pub display: GBADisplay,

@@ -1,7 +1,7 @@
 use crate::{
-    constants::{HDRAW_PIXELS, KB, PRAM_START, VRAM_START},
-    display_registers::{RegBgxcnt, RegTileData, get_bgpx, get_bgx, get_bgy},
-    memory_area::GBAMemory,
+    memory::GBAMemory,
+    ppu::registers::{RegBgxcnt, RegTileData, get_bgpx, get_bgx, get_bgy},
+    util::constants::{HDRAW_PIXELS, KB, PRAM_START, VRAM_START},
 };
 
 // COLOR INDEX 0 IN PRAM IS CONSIDERED FULLY TRANSPARENT

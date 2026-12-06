@@ -1,7 +1,7 @@
-use crate::constants::*;
-use crate::logging::targets;
-use crate::memory_area::*;
-use crate::utility_fns::mul_get_m;
+use crate::util::constants::*;
+use crate::util::logging::targets;
+use crate::memory::*;
+use crate::util::utility_fns::mul_get_m;
 use bitmatch::bitmatch;
 use tracing::{debug_span, error};
 

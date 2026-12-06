@@ -1,6 +1,6 @@
 use super::GBAMemory;
-use crate::logging::targets;
-use crate::utility_fns::{align16, align32, is_imc};
+use crate::util::logging::targets;
+use crate::util::utility_fns::{align16, align32, is_imc};
 use tracing::error;
 
 // INTERNAL MEMORY READS

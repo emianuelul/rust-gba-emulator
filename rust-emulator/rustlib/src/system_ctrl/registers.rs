@@ -1,4 +1,4 @@
-use crate::memory_area::GBAMemory;
+use crate::memory::GBAMemory;
 use crate::register;
 
 pub const WAITCNT_ADDR: u32 = 0x04000204;

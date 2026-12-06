@@ -1,24 +1,17 @@
 use wasm_bindgen::prelude::wasm_bindgen;
 
-mod bgmodes_draw;
 mod cpu;
-mod interrupt_registers;
-mod keypad_input_registers;
-mod memory_area;
-
-mod constants;
-mod display_registers;
-mod gba_bios;
-mod logging;
-mod ppu_module;
-mod register_macro;
-mod system_ctrl_registers;
-mod utility_fns;
+mod input;
+mod interrupt;
+mod memory;
+mod ppu;
+mod system_ctrl;
+mod util;
 
 use crate::cpu::Cpu;
-use crate::keypad_input_registers::{RegKeycnt, RegKeyinput, KEYCNT_ADDR, KEYINPUT_ADDR};
-use crate::memory_area::GBAMemory;
-use crate::ppu_module::Ppu;
+use crate::input::registers::{KEYCNT_ADDR, KEYINPUT_ADDR, RegKeycnt, RegKeyinput};
+use crate::memory::GBAMemory;
+use crate::ppu::Ppu;
 use std::sync::Once;
 
 static INIT: Once = Once::new();
@@ -87,7 +80,7 @@ impl GBAEngine {
 
         if enabled.iter().any(|&on| on) {
             INIT.call_once(|| {
-                crate::logging::init_browser_tracing(&enabled);
+                crate::util::logging::init_browser_tracing(&enabled);
                 std::panic::set_hook(Box::new(|info| {
                     tracing::error!("{info}");
                 }));

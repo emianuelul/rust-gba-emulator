@@ -51,7 +51,7 @@ macro_rules! register {
             fn from(raw: $raw) -> $name {
                 let raw = raw as u32;
                 $name {
-                    $($field_name: $crate::register_macro::Field::from_bits($crate::utility_fns::get_field_bits(raw, ($tuple.0, $tuple.1)))),*
+                    $($field_name: $crate::util::register_macro::Field::from_bits($crate::util::utility_fns::get_field_bits(raw, ($tuple.0, $tuple.1)))),*
                 }
             }
         }
@@ -59,7 +59,7 @@ macro_rules! register {
         impl From<$name> for $raw {
             fn from(r: $name) -> $raw {
                 let mut raw: u32 = 0;
-                $(raw |= $crate::register_macro::Field::to_bits(r.$field_name) << $tuple.0;)*
+                $(raw |= $crate::util::register_macro::Field::to_bits(r.$field_name) << $tuple.0;)*
                     raw as $raw
             }
         }

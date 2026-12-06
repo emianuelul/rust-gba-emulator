@@ -1,15 +1,15 @@
-use crate::constants::C_FLAG;
-use crate::constants::N_FLAG;
-use crate::constants::PC;
-use crate::constants::T_FLAG;
-use crate::constants::V_FLAG;
-use crate::constants::Z_FLAG;
+use crate::util::constants::C_FLAG;
+use crate::util::constants::N_FLAG;
+use crate::util::constants::PC;
+use crate::util::constants::T_FLAG;
+use crate::util::constants::V_FLAG;
+use crate::util::constants::Z_FLAG;
 use tracing::error;
 use tracing::warn;
 
 use crate::{
     cpu::{CPUMode, CPUState, Cpu},
-    logging::targets,
+    util::logging::targets,
 };
 
 // Registers I/O

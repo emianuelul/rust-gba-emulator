@@ -1,8 +1,8 @@
 mod reads;
 mod writes;
 
-use crate::system_ctrl_registers::{IMC_ADDR, WAITCNT_ADDR};
-use crate::utility_fns::is_imc;
+use crate::system_ctrl::registers::{IMC_ADDR, WAITCNT_ADDR};
+use crate::util::utility_fns::is_imc;
 use std::cell::Cell;
 
 struct InternalMemory {

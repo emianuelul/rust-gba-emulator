@@ -1,6 +1,6 @@
 use core::panic;
 
-use crate::{memory_area::GBAMemory, register};
+use crate::{memory::GBAMemory, register};
 
 pub const DISPCNT_ADDR: u32 = 0x04000000;
 const DISPCNT_BG_MODE: (usize, usize) = (0, 3);

@@ -1,8 +1,8 @@
 use super::GBAMemory;
-use crate::interrupt_registers::IF_ADDR;
-use crate::logging::targets;
-use crate::system_ctrl_registers::WAITCNT_ADDR;
-use crate::utility_fns::{align16, align32, is_imc, touches_addr};
+use crate::interrupt::registers::IF_ADDR;
+use crate::util::logging::targets;
+use crate::system_ctrl::registers::WAITCNT_ADDR;
+use crate::util::utility_fns::{align16, align32, is_imc, touches_addr};
 use tracing::{error, warn};
 
 // INTERNAL MEMORY WRITES

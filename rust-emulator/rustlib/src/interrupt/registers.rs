@@ -1,4 +1,4 @@
-use crate::{memory_area::GBAMemory, register};
+use crate::{memory::GBAMemory, register};
 use tracing::debug;
 
 pub const IME_ADDR: u32 = 0x0400_0208;
@@ -98,7 +98,7 @@ pub fn raise_interrupt(memory: &mut GBAMemory, interrupt: IfInterrupts) {
         IfInterrupts::KEYPAD => "KEYPAD",
         IfInterrupts::GAMEPAK => "GAMEPAK",
     };
-    debug!(target: crate::logging::targets::INTERRUPT, "raising interrupt: {name}");
+    debug!(target: crate::util::logging::targets::INTERRUPT, "raising interrupt: {name}");
 
     match interrupt {
         IfInterrupts::VBLANK => memory.raise_if_interrupt(1 << 0),

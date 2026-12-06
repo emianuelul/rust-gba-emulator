@@ -1,20 +1,16 @@
-use crate::display_registers::VCOUNT_ADDR;
-use crate::interrupt_registers::{IE_ADDR, IF_ADDR, RegIme};
-use crate::logging::targets;
-use crate::memory_area::GBAMemory;
-use crate::{constants::*, interrupt_registers::IME_ADDR};
+use crate::ppu::registers::VCOUNT_ADDR;
+use crate::interrupt::registers::{IE_ADDR, IF_ADDR, RegIme};
+use crate::util::logging::targets;
+use crate::memory::GBAMemory;
+use crate::{interrupt::registers::IME_ADDR, util::constants::*};
 use bitmatch::bitmatch;
 use std::collections::HashMap;
 use tracing::debug_span;
 
-mod arm_opcode_tests;
 mod arm_ops;
-mod arm_timing_tests;
-mod irq_tests;
-mod registers;
-mod thumb_opcode_tests;
+mod register_io;
+mod tests;
 mod thumb_ops;
-mod thumb_timing_tests;
 
 #[derive(Hash, Eq, PartialEq, Debug)]
 pub enum CPUMode {

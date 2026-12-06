@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use crate::{cpu::Cpu, memory_area::GBAMemory};
+    use crate::{cpu::Cpu, memory::GBAMemory};
 
     #[test]
     fn nested_irq_round_trip() {
