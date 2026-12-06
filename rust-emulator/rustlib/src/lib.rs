@@ -2,7 +2,6 @@ use wasm_bindgen::prelude::wasm_bindgen;
 
 mod bgmodes_draw;
 mod cpu;
-mod display_test;
 mod interrupt_registers;
 mod keypad_input_registers;
 mod memory_area;

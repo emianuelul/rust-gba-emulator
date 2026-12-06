@@ -140,8 +140,14 @@ impl Cpu {
 
             // THUMB SWI
             "11011111_nnnnnnnn" => {
-                tracing::error!("SWI 0x{:02X}", n);
-                // requires refill
+                let comment = n;
+                self.execute_swi(memory, comment);
+
+                let entry_clk =
+                    memory.get_access_clk(0x08, 4, false) + memory.get_access_clk(0x0C, 4, true); // "jumps" to bios memory vector,
+                let return_clk = self.get_refill_clk(memory, self.registers.pc);
+
+                clk += entry_clk + return_clk;
             }
 
             // conditional branch

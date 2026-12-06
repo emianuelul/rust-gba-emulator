@@ -223,9 +223,9 @@ impl Cpu {
     }
 
     fn check_interrupt_pending(&self, memory: &GBAMemory) -> bool {
-        let ime: RegIme = memory.read32(IME_ADDR).0.into();
-        let ie: u16 = memory.read16(IE_ADDR).0;
-        let if_: u16 = memory.read16(IF_ADDR).0;
+        let ime: RegIme = memory.peek32(IME_ADDR).into();
+        let ie: u16 = memory.peek16(IE_ADDR);
+        let if_: u16 = memory.peek16(IF_ADDR);
         ime.enable && (ie & if_) != 0 && self.get_cpsr_bit(IRQ_FLAG) == 0
     }
 

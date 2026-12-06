@@ -62,7 +62,7 @@ fn render_text_scanline(memory: &GBAMemory, layer: &mut BGLayer, screen_y: u8) {
         let tile_addr = screenblock_addr + tile_index * 2;
 
         // read tile data
-        let tile_data: RegTileData = memory.read16(tile_addr).0.into();
+        let tile_data: RegTileData = memory.peek16(tile_addr).into();
 
         // convert from tile data to pixel and color
         let color_depth_bytes: u32 = if layer.cnt.colors_palettes {
@@ -87,15 +87,15 @@ fn render_text_scanline(memory: &GBAMemory, layer: &mut BGLayer, screen_y: u8) {
 
         let color = if layer.cnt.colors_palettes {
             let offset = curr_y as u32 * 8 + curr_x as u32;
-            let idx = memory.read8(tile_pixels_addr + offset).0 as u32;
+            let idx = memory.peek8(tile_pixels_addr + offset) as u32;
             if idx == 0 {
                 None
             } else {
-                Some(memory.read16(PRAM_START + idx * 2).0)
+                Some(memory.peek16(PRAM_START + idx * 2))
             }
         } else {
             let offset = curr_y as u32 * 4 + curr_x as u32 / 2;
-            let byte = memory.read8(tile_pixels_addr + offset).0 as u32;
+            let byte = memory.peek8(tile_pixels_addr + offset) as u32;
             let nib = if curr_x.is_multiple_of(2) {
                 byte & 0x0F
             } else {
@@ -105,7 +105,7 @@ fn render_text_scanline(memory: &GBAMemory, layer: &mut BGLayer, screen_y: u8) {
                 None
             } else {
                 let idx = tile_data.palette_number as u32 * 16 + nib;
-                Some(memory.read16(PRAM_START + idx * 2).0)
+                Some(memory.peek16(PRAM_START + idx * 2))
             }
         };
         layer.scanline.push(color);
@@ -159,14 +159,14 @@ fn render_affine_scanline(memory: &GBAMemory, layer: &mut BGLayer, screen_y: u8)
             let pixel_y = (tex_y % 8) as u32;
             let entry = tile_row * tiles_per_row + tile_col;
 
-            let tile_number = memory.read8(sc_addr + entry).0 as u32;
+            let tile_number = memory.peek8(sc_addr + entry) as u32;
 
             let tile_base = char_base + tile_number * 64;
-            let pal_index = memory.read8(tile_base + pixel_y * 8 + pixel_x).0 as u32;
+            let pal_index = memory.peek8(tile_base + pixel_y * 8 + pixel_x) as u32;
             if pal_index == 0 {
                 None
             } else {
-                Some(memory.read16(PRAM_START + pal_index * 2).0)
+                Some(memory.peek16(PRAM_START + pal_index * 2))
             }
         };
 
@@ -207,7 +207,7 @@ pub fn bgm0_draw_scanline(memory: &GBAMemory, screen_y: u8, layers: &mut [BGLaye
     }
 
     let combined_scanline = get_combined_layers(layers);
-    let backdrop = convert_bgr555_rgba(memory.read16(PRAM_START).0);
+    let backdrop = convert_bgr555_rgba(memory.peek16(PRAM_START));
 
     get_output_scanline(backdrop, combined_scanline)
 }
@@ -222,7 +222,7 @@ pub fn bgm1_draw_scanline(memory: &GBAMemory, screen_y: u8, layers: &mut [BGLaye
     }
 
     let combined_scanline = get_combined_layers(layers);
-    let backdrop = convert_bgr555_rgba(memory.read16(PRAM_START).0);
+    let backdrop = convert_bgr555_rgba(memory.peek16(PRAM_START));
 
     get_output_scanline(backdrop, combined_scanline)
 }
@@ -233,7 +233,7 @@ pub fn bgm2_draw_scanline(memory: &GBAMemory, screen_y: u8, layers: &mut [BGLaye
     }
 
     let combined_scanline = get_combined_layers(layers);
-    let backdrop = convert_bgr555_rgba(memory.read16(PRAM_START).0);
+    let backdrop = convert_bgr555_rgba(memory.peek16(PRAM_START));
 
     get_output_scanline(backdrop, combined_scanline)
 }
@@ -244,7 +244,7 @@ pub fn bgm3_draw_scanline(memory: &GBAMemory, scanline_index: u8) -> Vec<u32> {
     for i in 0..(HDRAW_PIXELS as u32) {
         let arr_index = (scanline_index as u32 * HDRAW_PIXELS as u32 + i) as usize;
         let addr = VRAM_START + (arr_index as u32) * 2;
-        let pixel = memory.read16(addr).0;
+        let pixel = memory.peek16(addr);
         scanline[i as usize] = convert_bgr555_rgba(pixel);
     }
     scanline
@@ -260,8 +260,8 @@ pub fn bgm4_draw_scanline(
     for i in 0..(HDRAW_PIXELS as u32) {
         let arr_index = scanline_index as u32 * HDRAW_PIXELS as u32 + i;
         let addr = selected_frame_addr + arr_index;
-        let pram_index = memory.read8(addr).0 as u32;
-        let pixel = memory.read16(PRAM_START + pram_index * 2).0;
+        let pram_index = memory.peek8(addr) as u32;
+        let pixel = memory.peek16(PRAM_START + pram_index * 2);
         scanline[i as usize] = convert_bgr555_rgba(pixel);
     }
     scanline
@@ -274,11 +274,11 @@ pub fn bgm5_draw_scanline(
 ) -> Vec<u32> {
     // MODE 5 - 16bit colors, 160x128, no pallette ram
     let mut scanline = vec![0u32; HDRAW_PIXELS as usize];
-    let backdrop = convert_bgr555_rgba(memory.read16(PRAM_START).0);
+    let backdrop = convert_bgr555_rgba(memory.peek16(PRAM_START));
     for i in 0..(HDRAW_PIXELS as u32) {
         let color = if i < 160 && scanline_index < 128 {
             let addr = selected_frame_addr + (scanline_index as u32 * 160 + i) * 2;
-            convert_bgr555_rgba(memory.read16(addr).0)
+            convert_bgr555_rgba(memory.peek16(addr))
         } else {
             backdrop
         };

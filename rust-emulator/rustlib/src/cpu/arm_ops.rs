@@ -43,10 +43,14 @@ impl Cpu {
 
                 // SWI
                 "????_1111_nnnnnnnnnnnnnnnnnnnnnnnn" => {
-                    let comment = n;
+                    let comment = n >> 16;
                     self.execute_swi(memory, comment);
 
-                    // requires refill
+                    let entry_clk = memory.get_access_clk(0x08, 4, false)
+                        + memory.get_access_clk(0x0C, 4, true); // "jumps" to bios memory vector,
+                    let return_clk = self.get_refill_clk(memory, self.registers.pc);
+
+                    clk += entry_clk + return_clk;
                 }
 
                 // PSR Transfer (i = 1, MSR)
@@ -1690,7 +1694,7 @@ impl Cpu {
 
 // SWI Logic
 impl Cpu {
-    fn execute_swi(&mut self, memory: &mut GBAMemory, comment: u32) {
+    pub fn execute_swi(&mut self, memory: &mut GBAMemory, comment: u32) {
         match comment {
             // Soft Reset
             0x00 => {}
@@ -1819,7 +1823,7 @@ impl Cpu {
             0x2A => {}
 
             _ => {
-                unreachable!()
+                tracing::warn!("Unimplemented SWI Function: {}", comment)
             }
         }
     }

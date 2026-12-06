@@ -262,6 +262,25 @@ impl GBAMemory {
         (data, clk)
     }
 
+    pub fn peek8(&self, addr: u32) -> u8 {
+        match addr {
+            0x00000000..=0x04FFFFFF => self.read8_internal(addr),
+
+            0x05000000..=0x07FFFFFF => self.read8_display(addr),
+
+            0x08000000..=0x0FFFFFFF => self.read8_external(addr),
+
+            _ => {
+                error!(
+                    target: targets::MEMORY,
+                    "Couldn't read from addr {:#x?} anywhere in memory",
+                    addr
+                );
+                0
+            }
+        }
+    }
+
     pub fn read16(&self, addr: u32) -> (u16, u32) {
         let addr = align16(addr);
 

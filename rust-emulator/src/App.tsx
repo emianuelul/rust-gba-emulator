@@ -6,7 +6,7 @@ const H = 160;
 const FRAME_MS = 1000 / 59.7275;
 const MAX_STEPS_PER_FRAME = 1_000_000;
 // cpu, arm, thumb, memory, interrupt
-const DEBUG = [0, 0, 0, 0, 1];
+const DEBUG = [0, 0, 0, 0, 0];
 
 const KEY_MAP: Record<string, number> = {
   KeyK: 0, // A

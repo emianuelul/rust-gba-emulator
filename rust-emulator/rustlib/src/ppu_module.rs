@@ -113,7 +113,7 @@ fn init_layers(memory: &GBAMemory, active_layers: Vec<u8>, bg_mode: u8) -> Vec<B
 
 impl Ppu {
     fn draw_scanline(&mut self, memory: &mut GBAMemory, screen_y: u8) {
-        let dispcnt: RegDispcnt = memory.read16(DISPCNT_ADDR).0.into();
+        let dispcnt: RegDispcnt = memory.peek16(DISPCNT_ADDR).into();
         let scanline: Vec<u32> = match dispcnt.bg_mode {
             // tile modes
             0..=2 => {
@@ -192,8 +192,8 @@ impl Ppu {
         let mut frame_ready = false;
         self.cycles += clk as usize;
 
-        let mut dispstat: RegDispstat = memory.read16(DISPSTAT_ADDR).0.into();
-        let mut vcount: RegVcount = memory.read16(VCOUNT_ADDR).0.into();
+        let mut dispstat: RegDispstat = memory.peek16(DISPSTAT_ADDR).into();
+        let mut vcount: RegVcount = memory.peek16(VCOUNT_ADDR).into();
 
         if self.cycles >= HDRAW_CYCLES as usize && !dispstat.hblank_flag {
             if vcount.current_scanline < VDRAW_LINES {
