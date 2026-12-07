@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
-    use crate::constants::*;
+    use crate::util::constants::*;
     use crate::cpu::{CPUMode, Cpu};
-    use crate::memory_area::GBAMemory;
+    use crate::memory::GBAMemory;
 
     const IWRAM: u32 = 0x0300_0000;
     const DATA: u32 = 0x0300_0100;
@@ -255,16 +255,7 @@ mod tests {
     }
 
     // MSR (immediate): cccc 00 1 10 p 1 0 f s x c 1111 hhhh iiiiiiii
-    fn msr_imm(
-        cond: u32,
-        p: u32,
-        f: u32,
-        s: u32,
-        x: u32,
-        c: u32,
-        rotate: u32,
-        imm: u32,
-    ) -> u32 {
+    fn msr_imm(cond: u32, p: u32, f: u32, s: u32, x: u32, c: u32, rotate: u32, imm: u32) -> u32 {
         (cond << 28)
             | (0b00110 << 23)
             | (p << 22)
@@ -351,8 +342,14 @@ mod tests {
     fn arm_swi_executes() {
         let instr = swi(AL, 0x1234);
         let (mut cpu, mut mem) = build(IWRAM, &[instr], &[]);
+        let next = IWRAM + 4;
+        let expected = 1
+            + mem.get_access_clk(0x08, 4, false)
+            + mem.get_access_clk(0x0C, 4, true)
+            + mem.get_access_clk(next, 4, false)
+            + mem.get_access_clk(next + 4, 4, true);
         let clk = step(&mut cpu, &mut mem);
-        assert_eq!(clk, 1);
+        assert_eq!(clk, expected);
     }
 
     // =======================================================================
@@ -1061,15 +1058,7 @@ mod tests {
 
     #[test]
     fn arm_smlal_basic() {
-        let instr = mul_op(
-            AL,
-            0b0111,
-            0,
-            0,
-            1,
-            3,
-            2,
-        );
+        let instr = mul_op(AL, 0b0111, 0, 0, 1, 3, 2);
         let (mut cpu, mut mem) = build(
             IWRAM,
             &[instr],
@@ -1308,8 +1297,7 @@ mod tests {
     fn arm_stmdb() {
         let rlist = (1 << 1) | (1 << 2);
         let instr = bdt(AL, 1, 0, 0, 1, 0, 0, rlist);
-        let (mut cpu, mut mem) =
-            build(IWRAM, &[instr], &[(0, DATA + 8), (1, 0x11), (2, 0x22)]);
+        let (mut cpu, mut mem) = build(IWRAM, &[instr], &[(0, DATA + 8), (1, 0x11), (2, 0x22)]);
         step(&mut cpu, &mut mem);
 
         assert_eq!(mem.peek32(DATA), 0x11);

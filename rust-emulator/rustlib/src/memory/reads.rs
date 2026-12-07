@@ -1,5 +1,6 @@
 use super::GBAMemory;
-use crate::utility_fns::{align16, align32, is_imc};
+use crate::util::logging::targets;
+use crate::util::utility_fns::{align16, align32, is_imc};
 use tracing::error;
 
 // INTERNAL MEMORY READS
@@ -14,7 +15,9 @@ impl GBAMemory {
                     Some(&value) => {
                         data = value;
                     }
-                    None => error!("Couldn't read addr {:x?} from BIOS", addr),
+                    None => {
+                        error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from BIOS", addr)
+                    }
                 }
             }
 
@@ -26,7 +29,9 @@ impl GBAMemory {
                         Some(&value) => {
                             data = value;
                         }
-                        None => error!("Couldn't read addr {:x?} from On-Board WRAM", addr),
+                        None => {
+                            error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from On-Board WRAM", addr)
+                        }
                     }
                 } else {
                     let index =
@@ -36,7 +41,9 @@ impl GBAMemory {
                         Some(&value) => {
                             data = value;
                         }
-                        None => error!("Couldn't read addr {:x?} from MIRRORED OnChip WRAM", addr),
+                        None => {
+                            error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from MIRRORED OnChip WRAM", addr)
+                        }
                     }
                 }
             }
@@ -48,7 +55,9 @@ impl GBAMemory {
                     Some(&value) => {
                         data = value;
                     }
-                    None => error!("Couldn't read addr {:x?} from On-Chip WRAM", addr),
+                    None => {
+                        error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from On-Chip WRAM", addr)
+                    }
                 }
             }
 
@@ -59,7 +68,9 @@ impl GBAMemory {
                     Some(&value) => {
                         data = value;
                     }
-                    None => error!("Couldn't read addr {:x?} from I/O Registers", addr),
+                    None => {
+                        error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from I/O Registers", addr)
+                    }
                 }
             }
 
@@ -69,7 +80,7 @@ impl GBAMemory {
                     Some(&value) => {
                         data = value;
                     }
-                    None => error!("Couldn't read byte for IMC"),
+                    None => error!(target: targets::MEMORY, "Couldn't read byte for IMC"),
                 }
             }
 
@@ -80,7 +91,7 @@ impl GBAMemory {
             }
 
             _ => {
-                error!("Couldn't read addr {:x?} from internal memory", addr)
+                error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from internal memory", addr)
             }
         }
 
@@ -116,7 +127,7 @@ impl GBAMemory {
                         data = value;
                     }
                     None => {
-                        error!("Couldn't read addr {:x?} from BG / OBJ Palette RAM", addr)
+                        error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from BG / OBJ Palette RAM", addr)
                     }
                 }
             }
@@ -133,7 +144,9 @@ impl GBAMemory {
                     Some(&value) => {
                         data = value;
                     }
-                    None => error!("Couln't read addr {:x?} from VRAM", addr),
+                    None => {
+                        error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from VRAM", addr)
+                    }
                 }
             }
 
@@ -143,12 +156,14 @@ impl GBAMemory {
                     Some(&value) => {
                         data = value;
                     }
-                    None => error!("Couldn't read addr {:x?} from OAM", addr),
+                    None => {
+                        error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from OAM", addr)
+                    }
                 }
             }
 
             _ => {
-                error!("Couldn't read addr {:x?} from display memory", addr)
+                error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from display memory", addr)
             }
         }
 
@@ -191,12 +206,14 @@ impl GBAMemory {
                     Some(&value) => {
                         data = value;
                     }
-                    None => error!("Couldn't read addr {:x?} from GamePak SRAM", addr),
+                    None => {
+                        error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from GamePak SRAM", addr)
+                    }
                 }
             }
 
             _ => {
-                error!("Couldn't read addr {:x?} from external memory", addr)
+                error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from external memory", addr)
             }
         }
 
@@ -234,7 +251,8 @@ impl GBAMemory {
             }
 
             _ => error!(
-                "Couldn't read 8bit value from addr {:x?} from anywhere in memory",
+                target: targets::MEMORY,
+                "Couldn't read from addr {:#x?} anywhere in memory",
                 addr
             ),
         }
@@ -242,6 +260,25 @@ impl GBAMemory {
         let clk: u32 = self.get_access_clk(addr, 1, self.is_sequential(addr));
         self.last_access.set((addr, 1));
         (data, clk)
+    }
+
+    pub fn peek8(&self, addr: u32) -> u8 {
+        match addr {
+            0x00000000..=0x04FFFFFF => self.read8_internal(addr),
+
+            0x05000000..=0x07FFFFFF => self.read8_display(addr),
+
+            0x08000000..=0x0FFFFFFF => self.read8_external(addr),
+
+            _ => {
+                error!(
+                    target: targets::MEMORY,
+                    "Couldn't read from addr {:#x?} anywhere in memory",
+                    addr
+                );
+                0
+            }
+        }
     }
 
     pub fn read16(&self, addr: u32) -> (u16, u32) {
@@ -259,7 +296,8 @@ impl GBAMemory {
             }
 
             _ => error!(
-                "Couldn't read 8bit value from addr {:x?} from anywhere in memory",
+                target: targets::MEMORY,
+                "Couldn't read from addr {:#x?} anywhere in memory",
                 addr
             ),
         }
@@ -294,7 +332,8 @@ impl GBAMemory {
             }
 
             _ => error!(
-                "Couldn't read 8bit value from addr {:x?} from anywhere in memory",
+                target: targets::MEMORY,
+                "Couldn't read from addr {:#x?} anywhere in memory",
                 addr
             ),
         }

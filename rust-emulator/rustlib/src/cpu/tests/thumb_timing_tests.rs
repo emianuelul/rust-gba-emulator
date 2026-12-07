@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
-    use crate::constants::*;
+    use crate::util::constants::*;
     use crate::cpu::Cpu;
-    use crate::memory_area::GBAMemory;
+    use crate::memory::GBAMemory;
 
     const IWRAM: u32 = 0x0300_0000;
     const DATA: u32 = 0x0300_0100;

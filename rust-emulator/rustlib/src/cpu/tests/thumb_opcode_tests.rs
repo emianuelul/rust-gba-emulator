@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
-    use crate::constants::*;
+    use crate::util::constants::*;
     use crate::cpu::Cpu;
-    use crate::memory_area::GBAMemory;
+    use crate::memory::GBAMemory;
 
     const IWRAM: u32 = 0x0300_0000;
     const DATA: u32 = 0x0300_0100;
@@ -875,8 +875,7 @@ mod tests {
     fn thumb_stmia() {
         // STMIA R0!, {R1, R2}
         let instr = thumb_mls(0, 0, (1 << 1) | (1 << 2));
-        let (mut cpu, mut mem) =
-            build(IWRAM, &[instr], &[(0, DATA), (1, 0x1234), (2, 0x5678)]);
+        let (mut cpu, mut mem) = build(IWRAM, &[instr], &[(0, DATA), (1, 0x1234), (2, 0x5678)]);
         step(&mut cpu, &mut mem);
 
         assert_eq!(mem.peek32(DATA), 0x1234);
@@ -951,8 +950,14 @@ mod tests {
     fn thumb_swi_executes() {
         let instr = thumb_swi(0x12);
         let (mut cpu, mut mem) = build(IWRAM, &[instr], &[]);
+        let next = IWRAM + 2;
+        let expected = 1
+            + mem.get_access_clk(0x08, 4, false)
+            + mem.get_access_clk(0x0C, 4, true)
+            + mem.get_access_clk(next, 2, false)
+            + mem.get_access_clk(next + 2, 2, true);
         let clk = step(&mut cpu, &mut mem);
-        assert_eq!(clk, 1);
+        assert_eq!(clk, expected);
     }
 
     // =======================================================================

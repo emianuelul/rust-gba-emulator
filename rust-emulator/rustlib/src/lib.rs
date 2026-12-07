@@ -1,21 +1,17 @@
 use wasm_bindgen::prelude::wasm_bindgen;
 
-mod bgmodes_draw;
-pub mod constants;
 mod cpu;
-pub mod display_registers;
-mod display_test;
-mod keypad_input_registers;
-mod memory_area;
-pub mod ppu_module;
-pub mod register_macro;
-pub mod system_ctrl_registers;
-pub mod utility_fns;
+mod input;
+mod interrupt;
+mod memory;
+mod ppu;
+mod system_ctrl;
+mod util;
 
 use crate::cpu::Cpu;
-use crate::keypad_input_registers::{RegKeycnt, RegKeyinput, KEYCNT_ADDR, KEYINPUT_ADDR};
-use crate::memory_area::GBAMemory;
-use crate::ppu_module::PPU;
+use crate::input::registers::{KEYCNT_ADDR, KEYINPUT_ADDR, RegKeycnt, RegKeyinput};
+use crate::memory::GBAMemory;
+use crate::ppu::Ppu;
 use std::sync::Once;
 
 static INIT: Once = Once::new();
@@ -62,24 +58,29 @@ fn init_keyinput(memory: &mut GBAMemory) {
 pub struct GBAEngine {
     memory: GBAMemory,
     cpu: Cpu,
-    ppu: PPU,
+    ppu: Ppu,
     pending_clk: u32,
 }
 
 #[wasm_bindgen]
 impl GBAEngine {
     #[wasm_bindgen(constructor)]
-    pub fn new(rom_data: Vec<u8>, debug: bool) -> Self {
+    pub fn new(rom_data: Vec<u8>, log_categories: Vec<u8>) -> Self {
+        console_error_panic_hook::set_once();
         let mut engine = GBAEngine {
             memory: GBAMemory::new(rom_data),
             cpu: Cpu::new(),
-            ppu: PPU::new(),
+            ppu: Ppu::new(),
             pending_clk: 0,
         };
 
-        if debug {
+        // Each slot is a category flag (non-zero = enabled). `u8` is used
+        // because wasm-bindgen cannot marshal a `Vec<bool>` across the boundary.
+        let enabled: Vec<bool> = log_categories.iter().map(|&flag| flag != 0).collect();
+
+        if enabled.iter().any(|&on| on) {
             INIT.call_once(|| {
-                tracing_wasm::set_as_global_default();
+                crate::util::logging::init_browser_tracing(&enabled);
                 std::panic::set_hook(Box::new(|info| {
                     tracing::error!("{info}");
                 }));

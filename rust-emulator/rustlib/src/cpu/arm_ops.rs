@@ -1,14 +1,25 @@
 use super::{CPUMode, Cpu};
-use crate::constants::*;
-use crate::memory_area::*;
-use crate::utility_fns::mul_get_m;
+use crate::cpu::IntrWait;
+use crate::interrupt::registers::IME_ADDR;
+use crate::util::logging::targets;
+use crate::memory::*;
+use crate::util::utility_fns::mul_get_m;
+use crate::{cpu::HaltType, util::constants::*};
 use bitmatch::bitmatch;
-use tracing::{error, warn};
+use tracing::{debug_span, error, warn};
 
 // ARM Debug Execute Logic
 impl Cpu {
     #[bitmatch]
     pub fn arm_decode_execute(&mut self, memory: &mut GBAMemory, instruction: u32) -> u32 {
+        let _arm_span = debug_span!(
+            target: targets::ARM,
+            "arm",
+            pc = %format_args!("{:#010X}", self.registers.pc),
+            instr = %format_args!("{instruction:#010X}")
+        )
+        .entered();
+
         #[bitmatch]
         let "cccc_????????????????????????????" = instruction;
         let mut clk: u32 = 0;
@@ -32,8 +43,14 @@ impl Cpu {
 
                 // SWI
                 "????_1111_nnnnnnnnnnnnnnnnnnnnnnnn" => {
-                    tracing::warn!("Called SWI (not implemented)");
-                    // 2S + 1N
+                    let comment = n >> 16;
+                    self.execute_swi(memory, comment);
+
+                    let entry_clk = memory.get_access_clk(0x08, 4, false)
+                        + memory.get_access_clk(0x0C, 4, true); // "jumps" to bios memory vector,
+                    let return_clk = self.get_refill_clk(memory, self.registers.pc);
+
+                    clk += entry_clk + return_clk;
                 }
 
                 // PSR Transfer (i = 1, MSR)
@@ -186,7 +203,7 @@ impl Cpu {
                 // SDT - LDR STR (i = 1) (shifted immediate offset)
                 "????_01_1_p_u_b_x_o_nnnn_dddd_iiiii_ss_0_mmmm" => {
                     if m as usize == PC {
-                        error!("Called SDR/LDR with I = 1 and Rm = PC");
+                        error!(target: targets::ARM, "LDR/STR with I=1 used PC as Rm");
                     } else {
                         let rm_value = self.get_register_value(m as usize);
                         let shifted = self.sdt_apply_shift(rm_value, i as u8, s as u8);
@@ -280,7 +297,7 @@ impl Cpu {
                 }
 
                 _ => {
-                    error!("Invalid ARM instruction detected: {:b}", instruction);
+                    error!(target: targets::ARM, "Invalid ARM instruction: {:#034b}", instruction);
                 }
             }
         }
@@ -298,14 +315,14 @@ impl Cpu {
     fn b_execute_op(&mut self, op: u8, n: u32) {
         if op == 0 {
             // B
-            tracing::debug!("ARM: B #{:08X}", n);
+            tracing::debug!(target: targets::ARM, "B #{:#010X}", n);
             self.registers.pc = ((self.registers.pc as i32)
                 .wrapping_add(4)
                 .wrapping_add(self.b_convert_u24_to_i32(n) * 4))
                 as u32;
         } else {
             // BL
-            tracing::debug!("ARM: BL #{:08X}", n);
+            tracing::debug!(target: targets::ARM, "BL #{:#010X}", n);
             self.set_register_value(LR, self.registers.pc);
             self.registers.pc = ((self.registers.pc as i32)
                 .wrapping_add(4)
@@ -315,7 +332,7 @@ impl Cpu {
     }
 
     fn b_execute_bx(&mut self, n: u8) {
-        tracing::debug!("ARM: BX R{}", n);
+        tracing::debug!(target: targets::ARM, "BX R{}", n);
         if n == 15 {
             self.registers.pc = self.registers.pc.wrapping_add(4);
         }
@@ -437,10 +454,8 @@ impl Cpu {
 
                 if s == 1 {
                     self.alu_set_n_z_flags(data);
-
                     let c_bit = !rn_value.overflowing_sub(op2).1 as u8;
                     let v_bit = i32::overflowing_sub(rn_value as i32, op2 as i32).1 as u8;
-
                     self.set_cpsr_bit(C_FLAG, c_bit);
                     self.set_cpsr_bit(V_FLAG, v_bit);
                 }
@@ -1623,8 +1638,6 @@ impl Cpu {
                 if flags[3] == 1 && !rlist.contains(&rn) {
                     self.set_register_value(rn, writeback_addr);
                 }
-
-                // clk += nS + 1N + 1I
             }
 
             _ => {
@@ -1676,5 +1689,142 @@ impl Cpu {
 
         // 1S + 2N + 1I
         clk
+    }
+}
+
+// SWI Logic
+impl Cpu {
+    pub fn execute_swi(&mut self, memory: &mut GBAMemory, comment: u32) {
+        match comment {
+            // Soft Reset
+            0x00 => {}
+
+            // Register Ram Reset
+            0x01 => {}
+
+            // Halt
+            0x02 => {
+                self.halt = HaltType::Halt;
+            }
+
+            // Stop
+            0x03 => {}
+
+            // IntrWait | VBlankIntrWait
+            0x04 | 0x05 => {
+                memory.write16(IME_ADDR, 1);
+
+                let (r0, r1) = if comment == 0x05 {
+                    (1, 1)
+                } else {
+                    (self.get_register_value(0), self.get_register_value(1))
+                };
+                let mask = r1 as u16;
+
+                let flags = memory.read16(BIOS_INTERRUPT_REGISTER_ADDR).0;
+                memory.write16(BIOS_INTERRUPT_REGISTER_ADDR, flags & !mask);
+
+                if r0 != 0 || flags & mask == 0 {
+                    self.intr_wait = Some(IntrWait {
+                        mask,
+                        return_addr: None,
+                    });
+                    self.halt = HaltType::Halt;
+                }
+            }
+            // Div
+            0x06 => {}
+
+            // DivArm
+            0x07 => {}
+
+            // SQRT
+            0x08 => {}
+
+            //ArcTAn
+            0x09 => {}
+
+            // ArcTan2
+            0x0A => {}
+
+            // CPUSet
+            0x0B => {}
+
+            // CPUFastSet
+            0x0C => {}
+
+            // GetBiosCheckSum
+            0x0D => {}
+
+            // BgAffineSet
+            0x0E => {}
+
+            // ObjAffineSet
+            0x0F => {}
+
+            // BitUnpack
+            0x10 => {}
+
+            // LZ77UnCompReadNormalWrite8bit
+            0x11 => {}
+
+            // LZ77UnCompReadNormalWrite16bit
+            0x12 => {}
+
+            // HuffUncompReadNormal
+            0x13 => {}
+
+            // RLUnCompReadNormalWrite8bit
+            0x14 => {}
+
+            // RLUnCompReadNormalWrite16bit
+            0x15 => {}
+
+            // Diff8bitUnFilterWrite8bit
+            0x16 => {}
+
+            // Diff8bitUnFilterWrite16bit
+            0x17 => {}
+
+            // Diff16bitUnFilter
+            0x18 => {}
+
+            // SoundBias
+            0x19 => {}
+
+            // SoundDriverInit
+            0x1A => {}
+
+            // SoundDriverMode
+            0x1B => {}
+
+            // SoundDriverMain
+            0x1C => {}
+
+            // SoundDriverVSync
+            0x1D => {}
+
+            // SoundChannelClear
+            0x1E => {}
+
+            // MidiKey2Freq
+            0x1F => {}
+
+            // HardReset
+            0x26 => {}
+
+            // Customhalt
+            0x27 => {}
+
+            // SoundDriverVSyncOff
+            0x28 => {}
+
+            // SoundGetJumpList
+            0x2A => {}
+
+            _ => {
+                tracing::warn!("Unimplemented SWI Function: {}", comment)
+            }
+        }
     }
 }
