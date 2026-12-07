@@ -40,12 +40,13 @@ As of Dec 6, 2026, I have implemented:
 Simply load a ROM (`.gba` file)
 
 ## Roadmap
-1. DMA 
-2. SWI / BIOS (HLE) (all functions)
-3. OBJ Layer for PPU
-4. VFX for Display
-5. File Saving / Save States
-6. Sound
+1. DMA
+2. Timers
+3. SWI / BIOS (HLE) (all functions)
+4. OBJ Layer for PPU
+5. VFX for Display
+6. File Saving / Save States
+7. Sound
 
 ## Legal note
 I am not affiliated with Nintendo in any way, shape or form. I DO NOT distribute and/or ship ROMs or BIOS dumps, users have to come with those themselves. Always legally acquire GBA ROMs.
