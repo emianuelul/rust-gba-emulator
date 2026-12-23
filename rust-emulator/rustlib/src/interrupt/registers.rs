@@ -44,21 +44,22 @@ register!(
     }
 );
 
+#[derive(PartialEq, PartialOrd)]
 pub enum IfInterrupts {
-    VBLANK,
-    HBLANK,
-    VCOUNTERMATCH,
-    TIMER0,
-    TIMER1,
-    TIMER2,
-    TIMER3,
-    SERIALCOMMUNICATION,
-    DMA0,
-    DMA1,
-    DMA2,
-    DMA3,
-    KEYPAD,
-    GAMEPAK,
+    Vblank,
+    Hblank,
+    Vcountermatch,
+    Timer0,
+    Timer,
+    Timer2,
+    Timer3,
+    Serialcommunication,
+    Dma0,
+    Dma1,
+    Dma2,
+    Dma3,
+    Keypad,
+    Gamepak,
 }
 
 pub const IF_ADDR: u32 = 0x0400_0202;
@@ -83,37 +84,99 @@ register!(
 
 pub fn raise_interrupt(memory: &mut GBAMemory, interrupt: IfInterrupts) {
     let name = match interrupt {
-        IfInterrupts::VBLANK => "VBLANK",
-        IfInterrupts::HBLANK => "HBLANK",
-        IfInterrupts::VCOUNTERMATCH => "VCOUNTER_MATCH",
-        IfInterrupts::TIMER0 => "TIMER0",
-        IfInterrupts::TIMER1 => "TIMER1",
-        IfInterrupts::TIMER2 => "TIMER2",
-        IfInterrupts::TIMER3 => "TIMER3",
-        IfInterrupts::SERIALCOMMUNICATION => "SERIAL",
-        IfInterrupts::DMA0 => "DMA0",
-        IfInterrupts::DMA1 => "DMA1",
-        IfInterrupts::DMA2 => "DMA2",
-        IfInterrupts::DMA3 => "DMA3",
-        IfInterrupts::KEYPAD => "KEYPAD",
-        IfInterrupts::GAMEPAK => "GAMEPAK",
+        IfInterrupts::Vblank => "VBLANK",
+        IfInterrupts::Hblank => "HBLANK",
+        IfInterrupts::Vcountermatch => "VCOUNTER_MATCH",
+        IfInterrupts::Timer0 => "TIMER0",
+        IfInterrupts::Timer => "TIMER1",
+        IfInterrupts::Timer2 => "TIMER2",
+        IfInterrupts::Timer3 => "TIMER3",
+        IfInterrupts::Serialcommunication => "SERIAL",
+        IfInterrupts::Dma0 => "DMA0",
+        IfInterrupts::Dma1 => "DMA1",
+        IfInterrupts::Dma2 => "DMA2",
+        IfInterrupts::Dma3 => "DMA3",
+        IfInterrupts::Keypad => "KEYPAD",
+        IfInterrupts::Gamepak => "GAMEPAK",
     };
     debug!(target: crate::util::logging::targets::INTERRUPT, "raising interrupt: {name}");
 
     match interrupt {
-        IfInterrupts::VBLANK => memory.raise_if_interrupt(1 << 0),
-        IfInterrupts::HBLANK => memory.raise_if_interrupt(1 << 1),
-        IfInterrupts::VCOUNTERMATCH => memory.raise_if_interrupt(1 << 2),
-        IfInterrupts::TIMER0 => memory.raise_if_interrupt(1 << 3),
-        IfInterrupts::TIMER1 => memory.raise_if_interrupt(1 << 4),
-        IfInterrupts::TIMER2 => memory.raise_if_interrupt(1 << 5),
-        IfInterrupts::TIMER3 => memory.raise_if_interrupt(1 << 6),
-        IfInterrupts::SERIALCOMMUNICATION => memory.raise_if_interrupt(1 << 7),
-        IfInterrupts::DMA0 => memory.raise_if_interrupt(1 << 8),
-        IfInterrupts::DMA1 => memory.raise_if_interrupt(1 << 9),
-        IfInterrupts::DMA2 => memory.raise_if_interrupt(1 << 10),
-        IfInterrupts::DMA3 => memory.raise_if_interrupt(1 << 11),
-        IfInterrupts::KEYPAD => memory.raise_if_interrupt(1 << 12),
-        IfInterrupts::GAMEPAK => memory.raise_if_interrupt(1 << 13),
+        IfInterrupts::Vblank => memory.raise_if_interrupt(1 << 0),
+        IfInterrupts::Hblank => memory.raise_if_interrupt(1 << 1),
+        IfInterrupts::Vcountermatch => memory.raise_if_interrupt(1 << 2),
+        IfInterrupts::Timer0 => memory.raise_if_interrupt(1 << 3),
+        IfInterrupts::Timer => memory.raise_if_interrupt(1 << 4),
+        IfInterrupts::Timer2 => memory.raise_if_interrupt(1 << 5),
+        IfInterrupts::Timer3 => memory.raise_if_interrupt(1 << 6),
+        IfInterrupts::Serialcommunication => memory.raise_if_interrupt(1 << 7),
+        IfInterrupts::Dma0 => memory.raise_if_interrupt(1 << 8),
+        IfInterrupts::Dma1 => memory.raise_if_interrupt(1 << 9),
+        IfInterrupts::Dma2 => memory.raise_if_interrupt(1 << 10),
+        IfInterrupts::Dma3 => memory.raise_if_interrupt(1 << 11),
+        IfInterrupts::Keypad => memory.raise_if_interrupt(1 << 12),
+        IfInterrupts::Gamepak => memory.raise_if_interrupt(1 << 13),
     }
+}
+
+pub fn get_pending_interrupts(if_reg: RegIf) -> Vec<IfInterrupts> {
+    let mut result: Vec<IfInterrupts> = Vec::new();
+
+    if if_reg.vblank {
+        result.push(IfInterrupts::Vblank);
+    }
+
+    if if_reg.hblank {
+        result.push(IfInterrupts::Hblank);
+    }
+
+    if if_reg.timer0 {
+        result.push(IfInterrupts::Timer0);
+    }
+
+    if if_reg.timer1 {
+        result.push(IfInterrupts::Timer);
+    }
+
+    if if_reg.timer2 {
+        result.push(IfInterrupts::Timer2);
+    }
+
+    if if_reg.timer3 {
+        result.push(IfInterrupts::Timer3);
+    }
+
+    if if_reg.dma0 {
+        result.push(IfInterrupts::Dma0);
+    }
+
+    if if_reg.dma1 {
+        result.push(IfInterrupts::Dma1);
+    }
+
+    if if_reg.dma2 {
+        result.push(IfInterrupts::Dma2);
+    }
+
+    if if_reg.dma3 {
+        result.push(IfInterrupts::Dma3);
+    }
+
+    if if_reg.keypad {
+        result.push(IfInterrupts::Keypad);
+    }
+
+    if if_reg.gamepak {
+        result.push(IfInterrupts::Gamepak);
+    }
+
+    if if_reg.vcounter_match {
+        result.push(IfInterrupts::Vcountermatch);
+    }
+
+    if if_reg.serial_communication {
+        result.push(IfInterrupts::Serialcommunication);
+    }
+
+    result
 }

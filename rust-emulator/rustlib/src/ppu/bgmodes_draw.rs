@@ -31,17 +31,14 @@ pub struct BGLayer {
 
 fn render_text_scanline(memory: &GBAMemory, layer: &mut BGLayer, screen_y: u8) {
     for screen_x in 0..HDRAW_PIXELS {
-        // convert from screen coords to map coords
         let map_x = (screen_x as u16 + layer.xy.0) % layer.width;
         let map_y = (screen_y as u16 + layer.xy.1) % layer.height;
 
-        // tile coords
         let mut tile_x: u32 = map_x as u32 / 8;
         let tile_pixel_x = map_x % 8;
         let mut tile_y: u32 = map_y as u32 / 8;
         let tile_pixel_y = map_y % 8;
 
-        // get tile index
         let block_offset_x: u32 = if tile_x >= 32 {
             1
         } else {
@@ -61,10 +58,8 @@ fn render_text_scanline(memory: &GBAMemory, layer: &mut BGLayer, screen_y: u8) {
         let tile_index = tile_y * 32 + tile_x;
         let tile_addr = screenblock_addr + tile_index * 2;
 
-        // read tile data
         let tile_data: RegTileData = memory.peek16(tile_addr).into();
 
-        // convert from tile data to pixel and color
         let color_depth_bytes: u32 = if layer.cnt.colors_palettes {
             8
         } else {
