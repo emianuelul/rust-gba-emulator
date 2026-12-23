@@ -1,10 +1,13 @@
 use crate::{
-    dma::registers::{get_dma_dad, RegDmaCnt},
+    dma::registers::{get_dma_dad, RegDmaCnt, DMAX_ADDRS},
     interrupt::{raise_interrupt, registers::IfInterrupts},
     memory::GBAMemory,
 };
 
 pub mod registers;
+
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy, Default)]
 pub struct GBADma {
@@ -89,7 +92,6 @@ impl GBADma {
 
         if self.working_count == 0 {
             self.ending_handler(memory);
-            return clk;
         }
 
         clk
@@ -121,13 +123,19 @@ impl GBADma {
             if self.ctrl.dad_ctrl == 3 {
                 self.dad = get_dma_dad(memory, self.index);
             }
+            self.triggered = false;
         } else {
             self.triggered = false;
             self.was_enabled = false;
+
+            let mut current_ctrl: RegDmaCnt = memory.peek32(DMAX_ADDRS[self.index]).into();
+            current_ctrl.enable = false;
+
+            memory.write32(DMAX_ADDRS[self.index], current_ctrl.into());
         }
     }
 
-    pub fn get_working_count(&mut self) -> u32 {
+    pub fn get_working_count(&self) -> u32 {
         let mask = if self.index == 3 {
             16
         } else {
