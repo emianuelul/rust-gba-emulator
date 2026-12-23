@@ -36,14 +36,14 @@ register!(
     }
 );
 
-pub fn get_dma_sad(memory: &GBAMemory, which: u8) -> u32 {
+pub fn get_dma_sad(memory: &GBAMemory, which: usize) -> u32 {
     let data = memory.peek32(DMAX_SAD + 12 * which as u32);
     let mask = if which == 0 { 5 } else { 4 };
 
     (data << mask) >> mask
 }
 
-pub fn get_dma_dad(memory: &GBAMemory, which: u8) -> u32 {
+pub fn get_dma_dad(memory: &GBAMemory, which: usize) -> u32 {
     let data = memory.peek32(DMAX_DAD + 12 * which as u32);
     let mask = if which == 3 { 5 } else { 4 };
 

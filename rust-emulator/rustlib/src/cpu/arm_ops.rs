@@ -1,10 +1,8 @@
 use super::{CPUMode, Cpu};
-use crate::cpu::IntrWait;
-use crate::interrupt::registers::IME_ADDR;
 use crate::memory::*;
+use crate::util::constants::*;
 use crate::util::logging::targets;
 use crate::util::utility_fns::mul_get_m;
-use crate::{cpu::HaltType, util::constants::*};
 use bitmatch::bitmatch;
 use tracing::{debug_span, error, warn};
 

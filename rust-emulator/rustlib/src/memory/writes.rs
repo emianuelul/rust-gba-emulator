@@ -1,7 +1,7 @@
 use super::GBAMemory;
 use crate::interrupt::registers::IF_ADDR;
-use crate::util::logging::targets;
 use crate::system_ctrl::registers::WAITCNT_ADDR;
+use crate::util::logging::targets;
 use crate::util::utility_fns::{align16, align32, is_imc, touches_addr};
 use tracing::{error, warn};
 

@@ -25,7 +25,7 @@ pub struct GBAEngine {
     cpu: Cpu,
     ppu: Ppu,
     pending_clk: u32,
-    dma: Vec<GBADma>,
+    dma: [GBADma; 4],
 }
 
 #[wasm_bindgen]
@@ -38,7 +38,7 @@ impl GBAEngine {
             cpu: Cpu::new(),
             ppu: Ppu::new(),
             pending_clk: 0,
-            dma: [GBADma::default(); 4].to_vec(),
+            dma: std::array::from_fn(GBADma::new),
         };
 
         let enabled: Vec<bool> = log_categories.iter().map(|&flag| flag != 0).collect();
@@ -139,6 +139,7 @@ impl GBAEngine {
         }
 
         let clk = if let Some(chosen) = chosen {
+            tracing::debug!("Entering DMA step");
             std::mem::take(&mut self.pending_clk) + self.dma[chosen].step(&mut self.memory)
         } else {
             std::mem::take(&mut self.pending_clk) + self.cpu.step(&mut self.memory)
@@ -161,21 +162,10 @@ impl GBAEngine {
                 self.dma[i].was_enabled = true;
 
                 self.dma[i].ctrl = dma_cnt;
-                self.dma[i].sad = get_dma_sad(&self.memory, i as u8);
-                self.dma[i].dad = get_dma_dad(&self.memory, i as u8);
+                self.dma[i].sad = get_dma_sad(&self.memory, i);
+                self.dma[i].dad = get_dma_dad(&self.memory, i);
 
-                let mask = if i == 3 { 16 } else { 18 };
-                let count = ((dma_cnt.word_count as u32) << mask) >> mask;
-
-                if count == 0 {
-                    if i == 3 {
-                        self.dma[i].working_count = 0x10000;
-                    } else {
-                        self.dma[i].working_count = 0x4000;
-                    }
-                } else {
-                    self.dma[i].working_count = count;
-                }
+                self.dma[i].working_count = self.dma[i].get_working_count();
 
                 self.dma[i].triggered = match dma_cnt.start_timing {
                     // immediate
