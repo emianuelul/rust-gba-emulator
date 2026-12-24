@@ -42,8 +42,9 @@ impl Cpu {
                 // SWI
                 "????_1111_nnnnnnnnnnnnnnnnnnnnnnnn" => {
                     let comment = n >> 16;
-                    self.execute_swi(memory, comment);
+                    clk += self.execute_swi(memory, comment);
 
+                    // mimic jump refill
                     let entry_clk = memory.get_access_clk(0x08, 4, false)
                         + memory.get_access_clk(0x0C, 4, true); // "jumps" to bios memory vector,
                     let return_clk = self.get_refill_clk(memory, self.registers.pc);

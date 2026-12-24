@@ -2,12 +2,16 @@ use crate::{
     cpu::{Cpu, HaltType, IntrWait},
     interrupt::registers::IME_ADDR,
     memory::GBAMemory,
-    util::constants::BIOS_INTERRUPT_REGISTER_ADDR,
+    util::{
+        constants::BIOS_INTERRUPT_REGISTER_ADDR,
+        utility_fns::{align16, align32},
+    },
 };
 
 // SWI Logic
 impl Cpu {
-    pub fn execute_swi(&mut self, memory: &mut GBAMemory, comment: u32) {
+    pub fn execute_swi(&mut self, memory: &mut GBAMemory, comment: u32) -> u32 {
+        let mut clk: u32 = 0;
         match comment {
             // Soft Reset
             0x00 => {}
@@ -59,9 +63,43 @@ impl Cpu {
 
             // ArcTan2
             0x0A => {}
+            0x0B => {
+                // r0 - unaligned sad, r1 - unaligned dad, r2 - len/mode
+                let len_mode = self.get_register_value(2);
+                let count = len_mode & 0x1F_FFFF;
+                let fill = len_mode & (1 << 24) != 0;
+                let word = len_mode & (1 << 26) != 0; // 0 = 16-bit, 1 = 32-bit
 
-            // CPUSet
-            0x0B => {}
+                let step: u32 = if word { 4 } else { 2 };
+                let mut sad = if word {
+                    align32(self.get_register_value(0))
+                } else {
+                    align16(self.get_register_value(0))
+                };
+                let mut dad = if word {
+                    align32(self.get_register_value(1))
+                } else {
+                    align16(self.get_register_value(1))
+                };
+
+                let mut value = 0;
+                if fill {
+                    let (data, read_clk) = read_unit(memory, sad, word);
+                    value = data;
+                    clk += read_clk;
+                }
+
+                for _ in 0..count {
+                    if !fill {
+                        let (data, read_clk) = read_unit(memory, sad, word);
+                        value = data;
+                        clk += read_clk;
+                        sad = sad.wrapping_add(step);
+                    }
+                    clk += write_unit(memory, dad, value, word);
+                    dad = dad.wrapping_add(step);
+                }
+            }
 
             // CPUFastSet
             0x0C => {}
@@ -139,5 +177,24 @@ impl Cpu {
                 tracing::warn!("Unimplemented SWI Function: {}", comment)
             }
         }
+
+        clk
+    }
+}
+
+fn read_unit(memory: &mut GBAMemory, addr: u32, word: bool) -> (u32, u32) {
+    if word {
+        memory.read32(addr)
+    } else {
+        let (data, clk) = memory.read16(addr);
+        (data as u32, clk)
+    }
+}
+
+fn write_unit(memory: &mut GBAMemory, addr: u32, value: u32, word: bool) -> u32 {
+    if word {
+        memory.write32(addr, value)
+    } else {
+        memory.write16(addr, value as u16)
     }
 }

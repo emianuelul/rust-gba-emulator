@@ -138,9 +138,8 @@ impl GBAEngine {
             }
         }
 
-        let clk = if let Some(chosen) = chosen {
-            tracing::debug!("Entering DMA step");
-            std::mem::take(&mut self.pending_clk) + self.dma[chosen].step(&mut self.memory)
+        let clk = if let Some(picked) = chosen {
+            std::mem::take(&mut self.pending_clk) + self.dma[picked].step(&mut self.memory)
         } else {
             std::mem::take(&mut self.pending_clk) + self.cpu.step(&mut self.memory)
         };

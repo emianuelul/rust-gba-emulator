@@ -205,44 +205,48 @@ impl Ppu {
         let mut dispstat: RegDispstat = memory.peek16(DISPSTAT_ADDR).into();
         let mut vcount: RegVcount = memory.peek16(VCOUNT_ADDR).into();
 
-        if self.cycles >= HDRAW_CYCLES as usize && !dispstat.hblank_flag {
-            if vcount.current_scanline < VDRAW_LINES {
-                self.hblank = true;
-                self.draw_scanline(memory, vcount.current_scanline);
-            }
-            dispstat.hblank_flag = true;
-            if dispstat.hblank_irq_enable {
-                raise_interrupt(memory, Hblank);
-            }
-        }
-
-        if self.cycles >= SCANLINE_CYCLES as usize {
-            self.cycles -= SCANLINE_CYCLES as usize;
-            dispstat.hblank_flag = false;
-
-            let next = vcount.current_scanline + 1;
-            if next >= VBLANK_LINES + VDRAW_LINES {
-                vcount.current_scanline = 0;
-                dispstat.vblank_flag = false;
-            } else {
-                vcount.current_scanline = next;
-                if next == VDRAW_LINES {
-                    dispstat.vblank_flag = true;
-                    self.vblank = true;
-                    frame_ready = true;
-                    if dispstat.vblank_irq_enable {
-                        raise_interrupt(memory, Vblank);
-                    }
+        while (self.cycles >= HDRAW_CYCLES as usize && !dispstat.hblank_flag)
+            || self.cycles >= SCANLINE_CYCLES as usize
+        {
+            if self.cycles >= HDRAW_CYCLES as usize && !dispstat.hblank_flag {
+                if vcount.current_scanline < VDRAW_LINES {
+                    self.hblank = true;
+                    self.draw_scanline(memory, vcount.current_scanline);
+                }
+                dispstat.hblank_flag = true;
+                if dispstat.hblank_irq_enable {
+                    raise_interrupt(memory, Hblank);
                 }
             }
 
-            let matched = vcount.current_scanline == dispstat.vcount_setting;
-            if matched && !dispstat.vcounter_flag && dispstat.vcounter_irq_enable {
-                raise_interrupt(memory, Vcountermatch);
-            }
-            dispstat.vcounter_flag = matched;
+            if self.cycles >= SCANLINE_CYCLES as usize {
+                self.cycles -= SCANLINE_CYCLES as usize;
+                dispstat.hblank_flag = false;
 
-            memory.write16(VCOUNT_ADDR, vcount.into());
+                let next = vcount.current_scanline + 1;
+                if next >= VBLANK_LINES + VDRAW_LINES {
+                    vcount.current_scanline = 0;
+                    dispstat.vblank_flag = false;
+                } else {
+                    vcount.current_scanline = next;
+                    if next == VDRAW_LINES {
+                        dispstat.vblank_flag = true;
+                        self.vblank = true;
+                        frame_ready = true;
+                        if dispstat.vblank_irq_enable {
+                            raise_interrupt(memory, Vblank);
+                        }
+                    }
+                }
+
+                let matched = vcount.current_scanline == dispstat.vcount_setting;
+                if matched && !dispstat.vcounter_flag && dispstat.vcounter_irq_enable {
+                    raise_interrupt(memory, Vcountermatch);
+                }
+                dispstat.vcounter_flag = matched;
+
+                memory.write16(VCOUNT_ADDR, vcount.into());
+            }
         }
 
         memory.write16(DISPSTAT_ADDR, dispstat.into());
