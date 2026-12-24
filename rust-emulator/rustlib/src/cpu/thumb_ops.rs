@@ -1,6 +1,6 @@
+use crate::memory::*;
 use crate::util::constants::*;
 use crate::util::logging::targets;
-use crate::memory::*;
 use crate::util::utility_fns::mul_get_m;
 use bitmatch::bitmatch;
 use tracing::{debug_span, error};
@@ -141,7 +141,7 @@ impl Cpu {
             // THUMB SWI
             "11011111_nnnnnnnn" => {
                 let comment = n;
-                self.execute_swi(memory, comment);
+                clk += self.execute_swi(memory, comment);
 
                 let entry_clk =
                     memory.get_access_clk(0x08, 4, false) + memory.get_access_clk(0x0C, 4, true); // "jumps" to bios memory vector,

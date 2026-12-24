@@ -180,3 +180,161 @@ pub fn get_bgpx(memory: &GBAMemory, which_bg: u8, which_par: u8) -> i16 {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // PPU register addresses per GBATEK.
+    #[test]
+    fn ppu_register_addresses() {
+        assert_eq!(DISPCNT_ADDR, 0x0400_0000);
+        assert_eq!(DISPSTAT_ADDR, 0x0400_0004);
+        assert_eq!(VCOUNT_ADDR, 0x0400_0006);
+        assert_eq!(BGXCNT_ADDR, 0x0400_0008);
+        assert_eq!(BGXHOFS_ADDR, 0x0400_0010);
+        assert_eq!(BGXVOFS_ADDR, 0x0400_0012);
+    }
+
+    // DISPCNT layout (GBATEK): bg_mode=0-2, cgb=3, frame_select=4, hblank_free=5,
+    // obj mapping=6, forced_blank=7, bg0-3 enable=8-11, obj=12, windows 13-15.
+    #[test]
+    fn dispcnt_field_layout() {
+        let raw: u16 = 0b101        // bg_mode = 5
+            | (1 << 4)              // frame_select
+            | (1 << 7)              // forced_blank
+            | (1 << 8)              // disp_bg0
+            | (1 << 11)             // disp_bg3
+            | (1 << 12); // disp_obj
+        let d: RegDispcnt = raw.into();
+        assert_eq!(d.bg_mode, 5);
+        assert!(d.frame_select);
+        assert!(d.forced_blank);
+        assert!(d.disp_bg0);
+        assert!(!d.disp_bg1);
+        assert!(d.disp_bg3);
+        assert!(d.disp_obj);
+        let back: u16 = d.into();
+        assert_eq!(back, raw);
+    }
+
+    // DISPSTAT layout: vblank=0, hblank=1, vcount=2, their IRQ enables 3-5,
+    // vcount_setting=8-15.
+    #[test]
+    fn dispstat_field_layout() {
+        let raw: u16 = (1 << 0)
+            | (1 << 1)
+            | (1 << 2)
+            | (1 << 3)
+            | (1 << 4)
+            | (1 << 5)
+            | (0x9C << 8); // vcount_setting = 156
+        let s: RegDispstat = raw.into();
+        assert!(s.vblank_flag);
+        assert!(s.hblank_flag);
+        assert!(s.vcounter_flag);
+        assert!(s.vblank_irq_enable);
+        assert!(s.hblank_irq_enable);
+        assert!(s.vcounter_irq_enable);
+        assert_eq!(s.vcount_setting, 0x9C);
+        let back: u16 = s.into();
+        assert_eq!(back, raw);
+    }
+
+    // VCOUNT holds the current scanline in bits 0-7.
+    #[test]
+    fn vcount_field_layout() {
+        let v: RegVcount = 227u16.into();
+        assert_eq!(v.current_scanline, 227);
+        let back: u16 = v.into();
+        assert_eq!(back, 227);
+    }
+
+    // BGxCNT layout: priority=0-1, char base=2-3, mosaic=6, 256-color=7,
+    // screen base=8-12, overflow=13, screen size=14-15.
+    #[test]
+    fn bgxcnt_field_layout() {
+        let raw: u16 = 0b10            // bg_priority = 2
+            | (0b01 << 2)             // char_base_block = 1
+            | (1 << 6)                // mosaic
+            | (1 << 7)                // colors_palettes (256-color)
+            | (0x1F << 8)             // screen_base_block = 31
+            | (1 << 13)               // display_area_overflow
+            | (0b11 << 14); // screen_size = 3
+        let c: RegBgxcnt = raw.into();
+        assert_eq!(c.bg_priority, 2);
+        assert_eq!(c.char_base_block, 1);
+        assert!(c.mosaic);
+        assert!(c.colors_palettes);
+        assert_eq!(c.screen_base_block, 31);
+        assert!(c.display_area_overflow);
+        assert_eq!(c.screen_size, 3);
+        let back: u16 = c.into();
+        assert_eq!(back, raw);
+    }
+
+    // Tile map entry layout: tile number=0-9, hflip=10, vflip=11, palette=12-15.
+    #[test]
+    fn tiledata_field_layout() {
+        let raw: u16 = 0x155            // tile_number = 341 (9 bits)
+            | (1 << 10)                 // hflip
+            | (1 << 11)                 // vflip
+            | (0xA << 12); // palette_number = 10
+        let t: RegTileData = raw.into();
+        assert_eq!(t.tile_number, 0x155);
+        assert!(t.hflip);
+        assert!(t.vflip);
+        assert_eq!(t.palette_number, 0xA);
+    }
+
+    // BGxHOFS/VOFS offsets are 9-bit (0-511); the top 7 bits are ignored.
+    #[test]
+    fn bgxofs_is_9_bits() {
+        let r: RegBgxofs = 0xFFFFu16.into();
+        assert_eq!(r.offset, 0x1FF, "only low 9 bits are the scroll offset");
+    }
+
+    // get_bgxcnt reads the per-layer control register at 0x4000008 + 2*which.
+    #[test]
+    fn get_bgxcnt_reads_correct_address() {
+        let mut mem = GBAMemory::new(vec![0u8; 0x200]);
+        // Use only bits that map to a field (bits 4-5 of BGxCNT are unmapped).
+        mem.write16(BGXCNT_ADDR + 4, 0x1204); // BG2CNT
+        let c = get_bgxcnt(&mem, 2);
+        let back: u16 = c.into();
+        assert_eq!(back, 0x1204);
+    }
+
+    // get_bgxcnt panics for an out-of-range layer index (internal invariant).
+    #[test]
+    #[should_panic]
+    fn get_bgxcnt_panics_on_bad_index() {
+        let mem = GBAMemory::new(vec![0u8; 0x200]);
+        let _ = get_bgxcnt(&mem, 4);
+    }
+
+    // get_bgx/get_bgy sign-extend the 28-bit affine reference point (bits 0-27,
+    // bit 27 is the sign) per GBATEK. 0x0800_0000 has bit 27 set => negative.
+    #[test]
+    fn get_bgx_sign_extends_28_bits() {
+        let mut mem = GBAMemory::new(vec![0u8; 0x200]);
+        // BG2X at 0x4000028.
+        mem.write32(0x0400_0028, 0x0800_0000);
+        let x = get_bgx(&mem, 2);
+        assert_eq!(x, (0x0800_0000u32 as i32) << 4 >> 4);
+        assert!(x < 0, "bit 27 set sign-extends to a negative value");
+
+        // A small positive value stays positive.
+        mem.write32(0x0400_0028, 0x0000_1234);
+        assert_eq!(get_bgx(&mem, 2), 0x1234);
+    }
+
+    // get_bgpx reads the signed 16-bit affine parameters (pa=1..pd=4).
+    #[test]
+    fn get_bgpx_reads_signed_params() {
+        let mut mem = GBAMemory::new(vec![0u8; 0x200]);
+        // BG2PA at 0x4000020.
+        mem.write16(0x0400_0020, 0xFF00); // -256 in 8.8 fixed point
+        assert_eq!(get_bgpx(&mem, 2, 1), -256i16);
+    }
+}

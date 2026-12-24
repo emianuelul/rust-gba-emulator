@@ -1,6 +1,9 @@
 mod bgmodes_draw;
 pub mod registers;
+#[cfg(test)]
+mod tests;
 
+use crate::interrupt::raise_interrupt;
 use crate::ppu::bgmodes_draw::{
     bgm0_draw_scanline, bgm1_draw_scanline, bgm2_draw_scanline, bgm3_draw_scanline,
     bgm4_draw_scanline, bgm5_draw_scanline, BGLayer,
@@ -15,13 +18,14 @@ use crate::ppu::registers::{
     DISPSTAT_ADDR, VCOUNT_ADDR,
 };
 
-use crate::interrupt::registers::raise_interrupt;
-use crate::interrupt::registers::IfInterrupts::{HBLANK, VBLANK, VCOUNTERMATCH};
+use crate::interrupt::registers::IfInterrupts::{Hblank, Vblank, Vcountermatch};
 use crate::memory::GBAMemory;
 
 pub struct Ppu {
     pub display: GBADisplay,
     cycles: usize,
+    pub hblank: bool,
+    pub vblank: bool,
 }
 
 pub struct GBADisplay {
@@ -48,6 +52,8 @@ impl Ppu {
         Ppu {
             display: GBADisplay::new(),
             cycles: 0,
+            hblank: false,
+            vblank: false,
         }
     }
 }
@@ -195,45 +201,54 @@ impl Ppu {
         let mut frame_ready = false;
         self.cycles += clk as usize;
 
+        self.hblank = false;
+        self.vblank = false;
+
         let mut dispstat: RegDispstat = memory.peek16(DISPSTAT_ADDR).into();
         let mut vcount: RegVcount = memory.peek16(VCOUNT_ADDR).into();
 
-        if self.cycles >= HDRAW_CYCLES as usize && !dispstat.hblank_flag {
-            if vcount.current_scanline < VDRAW_LINES {
-                self.draw_scanline(memory, vcount.current_scanline);
-            }
-            dispstat.hblank_flag = true;
-            if dispstat.hblank_irq_enable {
-                raise_interrupt(memory, HBLANK);
-            }
-        }
-
-        if self.cycles >= SCANLINE_CYCLES as usize {
-            self.cycles -= SCANLINE_CYCLES as usize;
-            dispstat.hblank_flag = false;
-
-            let next = vcount.current_scanline + 1;
-            if next >= VBLANK_LINES + VDRAW_LINES {
-                vcount.current_scanline = 0;
-                dispstat.vblank_flag = false;
-            } else {
-                vcount.current_scanline = next;
-                if next == VDRAW_LINES {
-                    dispstat.vblank_flag = true;
-                    frame_ready = true;
-                    if dispstat.vblank_irq_enable {
-                        raise_interrupt(memory, VBLANK);
-                    }
+        while (self.cycles >= HDRAW_CYCLES as usize && !dispstat.hblank_flag)
+            || self.cycles >= SCANLINE_CYCLES as usize
+        {
+            if self.cycles >= HDRAW_CYCLES as usize && !dispstat.hblank_flag {
+                if vcount.current_scanline < VDRAW_LINES {
+                    self.hblank = true;
+                    self.draw_scanline(memory, vcount.current_scanline);
+                }
+                dispstat.hblank_flag = true;
+                if dispstat.hblank_irq_enable {
+                    raise_interrupt(memory, Hblank);
                 }
             }
 
-            let matched = vcount.current_scanline == dispstat.vcount_setting;
-            if matched && !dispstat.vcounter_flag && dispstat.vcounter_irq_enable {
-                raise_interrupt(memory, VCOUNTERMATCH);
-            }
-            dispstat.vcounter_flag = matched;
+            if self.cycles >= SCANLINE_CYCLES as usize {
+                self.cycles -= SCANLINE_CYCLES as usize;
+                dispstat.hblank_flag = false;
 
-            memory.write16(VCOUNT_ADDR, vcount.into());
+                let next = vcount.current_scanline + 1;
+                if next >= VBLANK_LINES + VDRAW_LINES {
+                    vcount.current_scanline = 0;
+                    dispstat.vblank_flag = false;
+                } else {
+                    vcount.current_scanline = next;
+                    if next == VDRAW_LINES {
+                        dispstat.vblank_flag = true;
+                        self.vblank = true;
+                        frame_ready = true;
+                        if dispstat.vblank_irq_enable {
+                            raise_interrupt(memory, Vblank);
+                        }
+                    }
+                }
+
+                let matched = vcount.current_scanline == dispstat.vcount_setting;
+                if matched && !dispstat.vcounter_flag && dispstat.vcounter_irq_enable {
+                    raise_interrupt(memory, Vcountermatch);
+                }
+                dispstat.vcounter_flag = matched;
+
+                memory.write16(VCOUNT_ADDR, vcount.into());
+            }
         }
 
         memory.write16(DISPSTAT_ADDR, dispstat.into());

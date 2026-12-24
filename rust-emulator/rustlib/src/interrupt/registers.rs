@@ -1,5 +1,4 @@
-use crate::{memory::GBAMemory, register};
-use tracing::debug;
+use crate::register;
 
 pub const IME_ADDR: u32 = 0x0400_0208;
 const IME_DISABLE: (usize, usize) = (0, 1); // 0 disable all
@@ -44,21 +43,22 @@ register!(
     }
 );
 
+#[derive(PartialEq, PartialOrd)]
 pub enum IfInterrupts {
-    VBLANK,
-    HBLANK,
-    VCOUNTERMATCH,
-    TIMER0,
-    TIMER1,
-    TIMER2,
-    TIMER3,
-    SERIALCOMMUNICATION,
-    DMA0,
-    DMA1,
-    DMA2,
-    DMA3,
-    KEYPAD,
-    GAMEPAK,
+    Vblank,
+    Hblank,
+    Vcountermatch,
+    Timer0,
+    Timer,
+    Timer2,
+    Timer3,
+    Serialcommunication,
+    Dma0,
+    Dma1,
+    Dma2,
+    Dma3,
+    Keypad,
+    Gamepak,
 }
 
 pub const IF_ADDR: u32 = 0x0400_0202;
@@ -81,39 +81,132 @@ register!(
     }
 );
 
-pub fn raise_interrupt(memory: &mut GBAMemory, interrupt: IfInterrupts) {
-    let name = match interrupt {
-        IfInterrupts::VBLANK => "VBLANK",
-        IfInterrupts::HBLANK => "HBLANK",
-        IfInterrupts::VCOUNTERMATCH => "VCOUNTER_MATCH",
-        IfInterrupts::TIMER0 => "TIMER0",
-        IfInterrupts::TIMER1 => "TIMER1",
-        IfInterrupts::TIMER2 => "TIMER2",
-        IfInterrupts::TIMER3 => "TIMER3",
-        IfInterrupts::SERIALCOMMUNICATION => "SERIAL",
-        IfInterrupts::DMA0 => "DMA0",
-        IfInterrupts::DMA1 => "DMA1",
-        IfInterrupts::DMA2 => "DMA2",
-        IfInterrupts::DMA3 => "DMA3",
-        IfInterrupts::KEYPAD => "KEYPAD",
-        IfInterrupts::GAMEPAK => "GAMEPAK",
-    };
-    debug!(target: crate::util::logging::targets::INTERRUPT, "raising interrupt: {name}");
+pub fn get_pending_interrupts(if_reg: RegIf) -> Vec<IfInterrupts> {
+    let mut result: Vec<IfInterrupts> = Vec::new();
 
-    match interrupt {
-        IfInterrupts::VBLANK => memory.raise_if_interrupt(1 << 0),
-        IfInterrupts::HBLANK => memory.raise_if_interrupt(1 << 1),
-        IfInterrupts::VCOUNTERMATCH => memory.raise_if_interrupt(1 << 2),
-        IfInterrupts::TIMER0 => memory.raise_if_interrupt(1 << 3),
-        IfInterrupts::TIMER1 => memory.raise_if_interrupt(1 << 4),
-        IfInterrupts::TIMER2 => memory.raise_if_interrupt(1 << 5),
-        IfInterrupts::TIMER3 => memory.raise_if_interrupt(1 << 6),
-        IfInterrupts::SERIALCOMMUNICATION => memory.raise_if_interrupt(1 << 7),
-        IfInterrupts::DMA0 => memory.raise_if_interrupt(1 << 8),
-        IfInterrupts::DMA1 => memory.raise_if_interrupt(1 << 9),
-        IfInterrupts::DMA2 => memory.raise_if_interrupt(1 << 10),
-        IfInterrupts::DMA3 => memory.raise_if_interrupt(1 << 11),
-        IfInterrupts::KEYPAD => memory.raise_if_interrupt(1 << 12),
-        IfInterrupts::GAMEPAK => memory.raise_if_interrupt(1 << 13),
+    if if_reg.vblank {
+        result.push(IfInterrupts::Vblank);
+    }
+
+    if if_reg.hblank {
+        result.push(IfInterrupts::Hblank);
+    }
+
+    if if_reg.timer0 {
+        result.push(IfInterrupts::Timer0);
+    }
+
+    if if_reg.timer1 {
+        result.push(IfInterrupts::Timer);
+    }
+
+    if if_reg.timer2 {
+        result.push(IfInterrupts::Timer2);
+    }
+
+    if if_reg.timer3 {
+        result.push(IfInterrupts::Timer3);
+    }
+
+    if if_reg.dma0 {
+        result.push(IfInterrupts::Dma0);
+    }
+
+    if if_reg.dma1 {
+        result.push(IfInterrupts::Dma1);
+    }
+
+    if if_reg.dma2 {
+        result.push(IfInterrupts::Dma2);
+    }
+
+    if if_reg.dma3 {
+        result.push(IfInterrupts::Dma3);
+    }
+
+    if if_reg.keypad {
+        result.push(IfInterrupts::Keypad);
+    }
+
+    if if_reg.gamepak {
+        result.push(IfInterrupts::Gamepak);
+    }
+
+    if if_reg.vcounter_match {
+        result.push(IfInterrupts::Vcountermatch);
+    }
+
+    if if_reg.serial_communication {
+        result.push(IfInterrupts::Serialcommunication);
+    }
+
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Register addresses per GBATEK: IE=0x4000200, IF=0x4000202, IME=0x4000208.
+    #[test]
+    fn interrupt_register_addresses() {
+        assert_eq!(IE_ADDR, 0x0400_0200);
+        assert_eq!(IF_ADDR, 0x0400_0202);
+        assert_eq!(IME_ADDR, 0x0400_0208);
+    }
+
+    // RegIe bit layout (GBATEK): vblank=0, hblank=1, vcount=2, timers 3-6,
+    // serial=7, dma 8-11, keypad=12, gamepak=13. Each single-bit value must round
+    // trip to itself, proving every bit maps to a distinct field at that position.
+    #[test]
+    fn regie_bit_positions() {
+        for bit in 0u16..14 {
+            let r: RegIe = (1u16 << bit).into();
+            let raw: u16 = r.into();
+            assert_eq!(raw, 1u16 << bit, "RegIe bit {bit} maps to one field");
+        }
+        // Spot-check the named fields at a few positions.
+        let r: RegIe = ((1 << 0) | (1 << 2) | (1 << 8) | (1 << 13)).into();
+        assert!(r.vblank && r.vcounter_match && r.dma0 && r.gamepak);
+    }
+
+    // RegIme enable is bit 0 only (bits 1-31 reserved).
+    #[test]
+    fn regime_enable_is_bit0() {
+        let on: RegIme = 1u32.into();
+        assert!(on.enable);
+        let off: RegIme = 0u32.into();
+        assert!(!off.enable);
+        // Only bit 0 matters for enable.
+        let high: RegIme = 0xFFFF_FFFEu32.into();
+        assert!(!high.enable);
+    }
+
+    // RegIf uses the same bit layout as RegIe and round-trips a full mask.
+    #[test]
+    fn regif_round_trip_full_mask() {
+        let raw: u16 = 0x3FFF; // all 14 interrupt bits set
+        let r: RegIf = raw.into();
+        let back: u16 = r.into();
+        assert_eq!(back, raw);
+    }
+
+    // get_pending_interrupts lists exactly the set bits. Note: the enum variant
+    // for timer1 is named `Timer` (no digit) in the source.
+    #[test]
+    fn pending_interrupts_from_flags() {
+        let r: RegIf = ((1 << 0) | (1 << 1) | (1 << 13)).into();
+        let pending = get_pending_interrupts(r);
+        assert!(pending.contains(&IfInterrupts::Vblank));
+        assert!(pending.contains(&IfInterrupts::Hblank));
+        assert!(pending.contains(&IfInterrupts::Gamepak));
+        assert_eq!(pending.len(), 3);
+    }
+
+    // No bits set yields no pending interrupts.
+    #[test]
+    fn pending_interrupts_empty() {
+        let r: RegIf = 0u16.into();
+        assert!(get_pending_interrupts(r).is_empty());
     }
 }

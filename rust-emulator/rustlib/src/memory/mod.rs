@@ -1,4 +1,6 @@
 mod reads;
+#[cfg(test)]
+mod tests;
 mod writes;
 
 use crate::system_ctrl::registers::{IMC_ADDR, WAITCNT_ADDR};

@@ -1,13 +1,14 @@
-use crate::ppu::registers::VCOUNT_ADDR;
 use crate::interrupt::registers::{IE_ADDR, IF_ADDR, RegIme};
-use crate::util::logging::targets;
 use crate::memory::GBAMemory;
+use crate::ppu::registers::VCOUNT_ADDR;
+use crate::util::logging::targets;
 use crate::{interrupt::registers::IME_ADDR, util::constants::*};
 use bitmatch::bitmatch;
 use std::collections::HashMap;
 use tracing::debug_span;
 
 mod arm_ops;
+mod bios;
 mod register_io;
 mod tests;
 mod thumb_ops;
