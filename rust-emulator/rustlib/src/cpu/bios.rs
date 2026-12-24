@@ -72,68 +72,28 @@ impl Cpu {
                 let fill = len_mode & (1 << 24) != 0;
                 let word = len_mode & (1 << 26) != 0; // 0 = 16-bit, 1 = 32-bit
 
-                let step: u32 = if word { 4 } else { 2 };
-                let mut sad = if word {
-                    align32(self.get_register_value(0))
-                } else {
-                    align16(self.get_register_value(0))
-                };
-                let mut dad = if word {
-                    align32(self.get_register_value(1))
-                } else {
-                    align16(self.get_register_value(1))
-                };
+                let sad = self.get_register_value(0);
+                let dad = self.get_register_value(1);
 
-                let mut value = 0;
-                if fill {
-                    let (data, read_clk) = read_unit(memory, sad, word);
-                    value = data;
-                    clk += read_clk;
-                }
-
-                for _ in 0..count {
-                    if !fill {
-                        let (data, read_clk) = read_unit(memory, sad, word);
-                        value = data;
-                        clk += read_clk;
-                        sad = sad.wrapping_add(step);
-                    }
-                    clk += write_unit(memory, dad, value, word);
-                    dad = dad.wrapping_add(step);
-                }
+                clk += mem_set(memory, sad, dad, count, fill, word);
             }
 
             // CPUFastSet
             0x0C => {
+                // r0 - unaligned sad, r1 - unaligned dad, r2 - len/mode
                 let len_mode = self.get_register_value(2);
                 let count = len_mode & 0x1F_FFFF;
                 let fill = len_mode & (1 << 24) != 0;
 
-                let mut sad = align32(self.get_register_value(0));
-                let mut dad = align32(self.get_register_value(1));
+                let sad = self.get_register_value(0);
+                let dad = self.get_register_value(1);
 
                 let final_wc = match count % 8 {
                     0 => count,
                     r => count + (8 - r),
                 };
 
-                let mut value = 0;
-                if fill {
-                    let (data, read_clk) = memory.read32(sad);
-                    value = data;
-                    clk += read_clk;
-                }
-
-                for _ in 0..final_wc {
-                    if !fill {
-                        let (data, read_clk) = memory.read32(sad);
-                        value = data;
-                        clk += read_clk;
-                        sad = sad.wrapping_add(4);
-                    }
-                    clk += memory.write32(dad, value);
-                    dad = dad.wrapping_add(4);
-                }
+                clk += mem_set(memory, sad, dad, final_wc, fill, true);
             }
 
             // GetBiosCheckSum
@@ -229,4 +189,35 @@ fn write_unit(memory: &mut GBAMemory, addr: u32, value: u32, word: bool) -> u32 
     } else {
         memory.write16(addr, value as u16)
     }
+}
+
+fn mem_set(memory: &mut GBAMemory, sad: u32, dad: u32, count: u32, fill: bool, word: bool) -> u32 {
+    let mut clk = 0;
+
+    let step: u32 = if word { 4 } else { 2 };
+    let (mut sad, mut dad) = if word {
+        (align32(sad), align32(dad))
+    } else {
+        (align16(sad), align16(dad))
+    };
+
+    let mut value = 0;
+    if fill {
+        let (data, read_clk) = read_unit(memory, sad, word);
+        value = data;
+        clk += read_clk;
+    }
+
+    for _ in 0..count {
+        if !fill {
+            let (data, read_clk) = read_unit(memory, sad, word);
+            value = data;
+            clk += read_clk;
+            sad = sad.wrapping_add(step);
+        }
+        clk += write_unit(memory, dad, value, word);
+        dad = dad.wrapping_add(step);
+    }
+
+    clk
 }
