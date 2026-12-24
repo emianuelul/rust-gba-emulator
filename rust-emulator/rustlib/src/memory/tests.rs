@@ -1,0 +1,399 @@
+//! Memory bus tests: reads/writes per region, mirroring, alignment, open-bus
+//! behavior for unused/out-of-range areas, read-only/write-only regions, and the
+//! per-region/per-width cycle counts (sequential vs non-sequential), including
+//! the WAITCNT- and IMC-derived timings and their recompute on write.
+//!
+//! Expected values come from the GBA memory map in GBATEK, not from reading the
+//! implementation. Where a detail is a documented hardware quirk it is called
+//! out in the test comment.
+
+#[cfg(test)]
+mod bus {
+    use crate::memory::GBAMemory;
+    use crate::system_ctrl::registers::{IMC_ADDR, WAITCNT_ADDR};
+
+    // Region base/size facts (GBATEK).
+    const EWRAM: u32 = 0x0200_0000;
+    const IWRAM: u32 = 0x0300_0000;
+    const IO: u32 = 0x0400_0000;
+    const PRAM: u32 = 0x0500_0000;
+    const VRAM: u32 = 0x0600_0000;
+    const OAM: u32 = 0x0700_0000;
+    const ROM: u32 = 0x0800_0000;
+    const SRAM: u32 = 0x0E00_0000;
+
+    fn mem() -> GBAMemory {
+        GBAMemory::new(vec![0u8; 0x400])
+    }
+
+    // -------- basic 8/16/32 read-write round trips per writable region --------
+
+    // EWRAM stores and returns a byte at all three access widths.
+    #[test]
+    fn ewram_byte_half_word_round_trip() {
+        let mut m = mem();
+        m.write8(EWRAM, 0xAB);
+        assert_eq!(m.peek8(EWRAM), 0xAB);
+        m.write16(EWRAM + 2, 0xBEEF);
+        assert_eq!(m.peek16(EWRAM + 2), 0xBEEF);
+        m.write32(EWRAM + 4, 0xDEAD_BEEF);
+        assert_eq!(m.peek32(EWRAM + 4), 0xDEAD_BEEF);
+    }
+
+    // IWRAM stores and returns values at all widths.
+    #[test]
+    fn iwram_round_trip() {
+        let mut m = mem();
+        m.write32(IWRAM + 0x100, 0x1234_5678);
+        assert_eq!(m.peek32(IWRAM + 0x100), 0x1234_5678);
+        assert_eq!(m.peek16(IWRAM + 0x100), 0x5678); // little-endian low half
+        assert_eq!(m.peek8(IWRAM + 0x100), 0x78); // little-endian low byte
+    }
+
+    // Palette RAM, VRAM and OAM each round-trip a 16-bit value.
+    #[test]
+    fn display_regions_round_trip() {
+        let mut m = mem();
+        m.write16(PRAM + 0x10, 0x7FFF);
+        assert_eq!(m.peek16(PRAM + 0x10), 0x7FFF);
+        m.write16(VRAM + 0x20, 0x1234);
+        assert_eq!(m.peek16(VRAM + 0x20), 0x1234);
+        m.write16(OAM + 0x8, 0xABCD);
+        assert_eq!(m.peek16(OAM + 0x8), 0xABCD);
+    }
+
+    // SRAM (cart backup) round-trips a byte.
+    #[test]
+    fn sram_round_trip() {
+        let mut m = mem();
+        m.write8(SRAM + 0x100, 0x5A);
+        assert_eq!(m.peek8(SRAM + 0x100), 0x5A);
+    }
+
+    // Little-endian byte order: a 32-bit store appears as four ascending bytes.
+    #[test]
+    fn little_endian_byte_order() {
+        let mut m = mem();
+        m.write32(IWRAM, 0x0403_0201);
+        assert_eq!(m.peek8(IWRAM), 0x01);
+        assert_eq!(m.peek8(IWRAM + 1), 0x02);
+        assert_eq!(m.peek8(IWRAM + 2), 0x03);
+        assert_eq!(m.peek8(IWRAM + 3), 0x04);
+    }
+
+    // ---------------------------- mirroring ----------------------------
+
+    // IWRAM is 32KB and mirrors through its whole 0x3000000-0x3FFFFFF region.
+    #[test]
+    fn iwram_mirrors_every_32kb() {
+        let mut m = mem();
+        m.write32(IWRAM, 0xCAFE_BABE);
+        assert_eq!(m.peek32(IWRAM + 32 * 1024), 0xCAFE_BABE, "mirror at +32KB");
+        assert_eq!(m.peek32(0x0300_8000), 0xCAFE_BABE);
+        assert_eq!(m.peek32(0x03FF_8000), 0xCAFE_BABE, "top mirror");
+    }
+
+    // EWRAM is 256KB and mirrors every 256KB.
+    #[test]
+    fn ewram_mirrors_every_256kb() {
+        let mut m = mem();
+        m.write32(EWRAM, 0x1111_2222);
+        assert_eq!(m.peek32(EWRAM + 256 * 1024), 0x1111_2222, "mirror at +256KB");
+    }
+
+    // Palette RAM is 1KB and mirrors every 1KB.
+    #[test]
+    fn pram_mirrors_every_1kb() {
+        let mut m = mem();
+        m.write16(PRAM, 0x4321);
+        assert_eq!(m.peek16(PRAM + 1024), 0x4321, "PRAM mirror at +1KB");
+    }
+
+    // OAM is 1KB and mirrors every 1KB.
+    #[test]
+    fn oam_mirrors_every_1kb() {
+        let mut m = mem();
+        m.write16(OAM, 0x9876);
+        assert_eq!(m.peek16(OAM + 1024), 0x9876, "OAM mirror at +1KB");
+    }
+
+    // VRAM mirrors in 128KB units, and within each unit the upper 32KB
+    // (0x18000-0x1FFFF) mirror the 0x10000-0x17FFF block (GBATEK: 64K+32K+32K).
+    #[test]
+    fn vram_128kb_mirror_and_upper_block_quirk() {
+        let mut m = mem();
+        // Write into the second 32KB block (physical 0x10000).
+        m.write16(VRAM + 0x1_0000, 0x0F0F);
+        // The 0x18000 region maps back onto 0x10000 (the quirk).
+        assert_eq!(m.peek16(VRAM + 0x1_8000), 0x0F0F, "0x18000 mirrors 0x10000");
+        // Whole thing mirrors every 128KB.
+        assert_eq!(m.peek16(VRAM + 0x2_0000 + 0x1_0000), 0x0F0F, "128KB mirror");
+    }
+
+    // ---------------------------- alignment ----------------------------
+
+    // read16 force-aligns to a halfword boundary (drops bit 0).
+    #[test]
+    fn read16_force_aligns() {
+        let mut m = mem();
+        m.write16(IWRAM + 4, 0xABCD);
+        let (data, _) = m.read16(IWRAM + 5); // misaligned by 1
+        assert_eq!(data, 0xABCD, "read16 ignores bit 0 of the address");
+    }
+
+    // read32 force-aligns to a word boundary (drops bits 0-1).
+    #[test]
+    fn read32_force_aligns() {
+        let mut m = mem();
+        m.write32(IWRAM + 8, 0x1122_3344);
+        let (data, _) = m.read32(IWRAM + 10); // misaligned
+        assert_eq!(data, 0x1122_3344, "read32 ignores bits 0-1 of the address");
+    }
+
+    // write16/write32 also force-align, so a misaligned store lands on the base.
+    #[test]
+    fn write_force_aligns() {
+        let mut m = mem();
+        m.write32(IWRAM + 3, 0xAAAA_BBBB); // aligns down to IWRAM
+        assert_eq!(m.peek32(IWRAM), 0xAAAA_BBBB);
+    }
+
+    // ---------------------- read-only / write-only ----------------------
+
+    // ROM is read-only: a write is ignored (GamePak ROM cannot be written).
+    #[test]
+    fn rom_is_read_only() {
+        let mut m = GBAMemory::new(vec![0x11u8; 0x100]);
+        let before = m.peek32(ROM);
+        m.write32(ROM, 0xDEAD_BEEF);
+        assert_eq!(m.peek32(ROM), before, "ROM write must be ignored");
+    }
+
+    // A ROM read inside the loaded image returns the ROM bytes.
+    #[test]
+    fn rom_read_returns_loaded_bytes() {
+        let m = GBAMemory::new(vec![0x12, 0x34, 0x56, 0x78]);
+        assert_eq!(m.peek32(ROM), 0x7856_3412, "little-endian ROM word");
+    }
+
+    // ROM read past the end of the cart returns the open-bus pattern GBATEK
+    // describes: each 16-bit unit reads back its own halfword address (addr/2).
+    #[test]
+    fn rom_out_of_bounds_open_bus() {
+        let m = GBAMemory::new(vec![0u8; 4]); // tiny ROM
+        // At an even halfword past the image, the low 16 bits = (addr>>1)&0xFFFF.
+        let addr = ROM + 0x100;
+        let expected = ((addr >> 1) & 0xFFFF) as u16;
+        assert_eq!(m.peek16(addr), expected, "ROM open-bus halfword");
+    }
+
+    // ------------------------- unused ranges -------------------------
+
+    // Reads from an unused internal area return the last fetched opcode (open
+    // bus), selected by the low address bits. GBATEK: unused memory reads return
+    // recent prefetched values.
+    #[test]
+    fn unused_internal_area_returns_fetched_opcode() {
+        let m = mem();
+        m.set_fetched_opcode(0xAABB_CCDD);
+        // 0x00004000-0x01FFFFFF is an unused internal gap.
+        assert_eq!(m.peek8(0x0000_4000), 0xDD, "byte 0 of fetched opcode");
+        assert_eq!(m.peek8(0x0000_4001), 0xCC, "byte 1 of fetched opcode");
+        assert_eq!(m.peek16(0x0100_0000), 0xCCDD, "low half of fetched opcode");
+    }
+
+    // Writing to an unused area is a no-op that must not panic.
+    #[test]
+    fn unused_area_write_is_noop() {
+        let mut m = mem();
+        m.write32(0x0100_0000, 0x1234_5678); // unused gap
+        // Nothing to assert except that it didn't panic and reads stay open-bus.
+        m.set_fetched_opcode(0);
+        assert_eq!(m.peek32(0x0100_0000), 0);
+    }
+
+    // A fully out-of-range address (past 0x0FFFFFFF) returns 0 from peek and
+    // must not panic.
+    #[test]
+    fn out_of_range_peek_is_zero() {
+        let m = mem();
+        assert_eq!(m.peek32(0x1000_0000), 0);
+        assert_eq!(m.peek16(0x1000_0000), 0);
+        assert_eq!(m.peek8(0x1000_0000), 0);
+    }
+
+    // ------------------- IF write-1-to-clear semantics -------------------
+
+    // The IF register (0x4000202) is acknowledge-by-writing-1: writing a bit
+    // clears it rather than setting it (GBATEK).
+    #[test]
+    fn if_register_write_one_clears() {
+        let mut m = mem();
+        // Raise some IF bits directly, then ack two of them.
+        m.raise_if_interrupt(0b1111);
+        assert_eq!(m.peek16(0x0400_0202) & 0xF, 0b1111);
+        m.write16(0x0400_0202, 0b0101); // ack bits 0 and 2
+        assert_eq!(m.peek16(0x0400_0202) & 0xF, 0b1010, "written 1s are cleared");
+    }
+
+    // A normal I/O register (not IF) is written straight through.
+    #[test]
+    fn normal_io_register_write_through() {
+        let mut m = mem();
+        m.write16(0x0400_0208, 0x0001); // IME
+        assert_eq!(m.peek16(0x0400_0208), 0x0001);
+    }
+
+    // --------------------------- cycle timing ---------------------------
+    // All timing expectations derive from GBATEK "Memory Timings". The engine's
+    // non-sequential path is forced by setting last_access to a far address.
+
+    fn nonseq(m: &GBAMemory, addr: u32, bytes: u32) -> u32 {
+        m.set_last_access(0xFFFF_FFF0, 4); // guarantees non-sequential
+        m.get_access_clk(addr, bytes, m.is_sequential(addr))
+    }
+
+    // BIOS, IWRAM, I/O and OAM are 1-cycle at every width.
+    #[test]
+    fn fast_regions_are_one_cycle() {
+        let m = mem();
+        for &base in &[0x0000_0000u32, IWRAM, IO, OAM] {
+            assert_eq!(nonseq(&m, base, 1), 1, "{base:#X} 8-bit");
+            assert_eq!(nonseq(&m, base, 2), 1, "{base:#X} 16-bit");
+            assert_eq!(nonseq(&m, base, 4), 1, "{base:#X} 32-bit");
+        }
+    }
+
+    // PRAM and VRAM take 1 cycle for 8/16-bit but 2 cycles for 32-bit (16-bit
+    // bus accessed twice).
+    #[test]
+    fn pram_vram_32bit_costs_two() {
+        let m = mem();
+        for &base in &[PRAM, VRAM] {
+            assert_eq!(nonseq(&m, base, 1), 1);
+            assert_eq!(nonseq(&m, base, 2), 1);
+            assert_eq!(nonseq(&m, base, 4), 2, "{base:#X} 32-bit is two cycles");
+        }
+    }
+
+    // EWRAM when disabled (the on-chip-WRAM fallback) is 1 cycle.
+    #[test]
+    fn ewram_disabled_is_one_cycle() {
+        let mut m = mem();
+        m.cache.use_ewram = false;
+        assert_eq!(m.get_access_clk(EWRAM, 4, false), 1);
+    }
+
+    // EWRAM when enabled uses its wait cache: 16-bit = ewram_wait, 32-bit = 2x.
+    // After reset the default IMC (0x0D000020) gives wait code 13 ->
+    // ewram_wait = (15-13)+1 = 3.
+    #[test]
+    fn ewram_enabled_uses_wait_cache() {
+        let m = mem(); // new() programs IMC = 0x0D000020 -> enable, wait code 13
+        assert!(m.cache.use_ewram, "default IMC enables EWRAM");
+        assert_eq!(m.cache.ewram_wait, 3);
+        assert_eq!(m.get_access_clk(EWRAM, 2, false), 3, "16-bit = ewram_wait");
+        assert_eq!(m.get_access_clk(EWRAM, 4, false), 6, "32-bit = 2x ewram_wait");
+    }
+
+    // ROM non-sequential 16-bit cost is the WS0 N cycle from WAITCNT. With the
+    // reset WAITCNT (0x4317: ws0_first=1 -> N=3, stored N+1=4) a non-seq 16-bit
+    // ROM access costs 4.
+    #[test]
+    fn rom_nonsequential_uses_ws0_n() {
+        let m = mem();
+        // WAITCNT reset value sets WS0 N code 1 (=3 cycles, stored 4).
+        assert_eq!(m.cache.ns0_wait.0, 4, "WS0 N stored value");
+        assert_eq!(nonseq(&m, ROM, 2), 4, "non-seq 16-bit ROM = WS0 N");
+    }
+
+    // ROM sequential 16-bit cost is the WS0 S cycle. A sequential access is one
+    // whose address directly follows the previous access.
+    #[test]
+    fn rom_sequential_uses_ws0_s() {
+        let m = mem();
+        let s = m.cache.ns0_wait.1;
+        // Prime last_access so ROM+2 is sequential after ROM.
+        m.set_last_access(ROM, 2);
+        assert!(m.is_sequential(ROM + 2));
+        assert_eq!(m.get_access_clk(ROM + 2, 2, true), s, "seq 16-bit ROM = WS0 S");
+    }
+
+    // ROM 32-bit non-sequential = N + S (one non-seq halfword then one seq).
+    #[test]
+    fn rom_32bit_nonseq_is_n_plus_s() {
+        let m = mem();
+        let (n, s) = m.cache.ns0_wait;
+        assert_eq!(nonseq(&m, ROM, 4), n + s);
+    }
+
+    // A ROM access that lands exactly on a 128KB boundary is always treated as
+    // non-sequential (GBATEK: ROM address wrapping forces a non-seq access).
+    #[test]
+    fn rom_128kb_boundary_forces_nonsequential() {
+        let m = mem();
+        let (n, _s) = m.cache.ns0_wait;
+        m.set_last_access(ROM + 0x2_0000 - 2, 2); // previous access just before boundary
+        // Even though sequential by address, the 128KB-aligned address uses N.
+        assert_eq!(m.get_access_clk(ROM + 0x2_0000, 2, true), n, "boundary = non-seq");
+    }
+
+    // SRAM uses its own single wait value (sram_wait) regardless of width.
+    #[test]
+    fn sram_uses_sram_wait() {
+        let m = mem();
+        let w = m.cache.sram_wait;
+        assert_eq!(m.get_access_clk(SRAM, 1, false), w);
+        assert_eq!(m.get_access_clk(SRAM, 4, false), w);
+    }
+
+    // --------------------- WAITCNT / IMC recompute on write ---------------------
+
+    // Writing WAITCNT recomputes the wait caches. Changing WS0 from reset to
+    // N code 0 (=4, stored 5) must be visible immediately.
+    #[test]
+    fn writing_waitcnt_recomputes_cache() {
+        let mut m = mem();
+        assert_eq!(m.cache.ns0_wait.0, 4, "reset WS0 N stored value");
+        m.write16(WAITCNT_ADDR, 0x0000); // all wait codes 0 -> WS0 N=4 stored 5
+        assert_eq!(m.cache.ns0_wait.0, 5, "WAITCNT write recomputed WS0 N");
+    }
+
+    // A byte write that merely touches WAITCNT still triggers the recompute.
+    #[test]
+    fn byte_write_touching_waitcnt_recomputes() {
+        let mut m = mem();
+        m.write8(WAITCNT_ADDR, 0x00);
+        // Low byte 0 => SRAM code 0 (=4, stored 5) and WS0 fields 0.
+        assert_eq!(m.cache.sram_wait, 5);
+    }
+
+    // Writing IMC recomputes the EWRAM cache (enable flag and wait value).
+    #[test]
+    fn writing_imc_recomputes_cache() {
+        let mut m = mem();
+        // Disable EWRAM via IMC (clear enable bit 5), keep a valid wait code.
+        m.write32(IMC_ADDR, 0x0D00_0000);
+        assert!(!m.cache.use_ewram, "IMC write cleared EWRAM enable");
+    }
+
+    // is_sequential reports true only when the address directly follows the
+    // previous access (addr == last_addr + last_size).
+    #[test]
+    fn is_sequential_tracks_previous_access() {
+        let m = mem();
+        m.set_last_access(IWRAM, 4);
+        assert!(m.is_sequential(IWRAM + 4));
+        assert!(!m.is_sequential(IWRAM + 8));
+        assert!(!m.is_sequential(IWRAM));
+    }
+
+    // read8/read16/read32 update last_access so a following adjacent read is
+    // sequential.
+    #[test]
+    fn reads_update_last_access() {
+        let m = mem();
+        let _ = m.read32(IWRAM);
+        assert!(m.is_sequential(IWRAM + 4), "read32 set last_access to (IWRAM,4)");
+    }
+}

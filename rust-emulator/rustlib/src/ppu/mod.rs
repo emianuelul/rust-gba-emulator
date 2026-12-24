@@ -1,5 +1,7 @@
 mod bgmodes_draw;
 pub mod registers;
+#[cfg(test)]
+mod tests;
 
 use crate::interrupt::raise_interrupt;
 use crate::ppu::bgmodes_draw::{
