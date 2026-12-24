@@ -63,6 +63,8 @@ impl Cpu {
 
             // ArcTan2
             0x0A => {}
+
+            // CPUSet
             0x0B => {
                 // r0 - unaligned sad, r1 - unaligned dad, r2 - len/mode
                 let len_mode = self.get_register_value(2);
@@ -102,7 +104,37 @@ impl Cpu {
             }
 
             // CPUFastSet
-            0x0C => {}
+            0x0C => {
+                let len_mode = self.get_register_value(2);
+                let count = len_mode & 0x1F_FFFF;
+                let fill = len_mode & (1 << 24) != 0;
+
+                let mut sad = align32(self.get_register_value(0));
+                let mut dad = align32(self.get_register_value(1));
+
+                let final_wc = match count % 8 {
+                    0 => count,
+                    r => count + (8 - r),
+                };
+
+                let mut value = 0;
+                if fill {
+                    let (data, read_clk) = memory.read32(sad);
+                    value = data;
+                    clk += read_clk;
+                }
+
+                for _ in 0..final_wc {
+                    if !fill {
+                        let (data, read_clk) = memory.read32(sad);
+                        value = data;
+                        clk += read_clk;
+                        sad = sad.wrapping_add(4);
+                    }
+                    clk += memory.write32(dad, value);
+                    dad = dad.wrapping_add(4);
+                }
+            }
 
             // GetBiosCheckSum
             0x0D => {}
