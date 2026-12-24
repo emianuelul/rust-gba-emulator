@@ -5,7 +5,12 @@ This project is my Bachelor's Final Project, done as a way to study emulation, C
 
 LLM's were used in this project for tasks such as generating unit / integration tests and for prototyping, like the basic frontend. All Rust code was written by me, by hand, the final UI will also be created by me, from scratch. 
 
-As of Dec 6, 2026, I have implemented:
+Emulator has been tested against various community made test ROMs (such as LibTonc, mGBA Test Suite, FuzzyARM).
+As of Dec 24, 2026 DOOM is playable (though some bugs may exist due to other unimplemented features).
+
+<video src="assets/demo.mp4" controls width="600"></video>
+
+As of Dec 24, 2026, I have implemented:
 - Memory Bus Functionality:
     - 8/16/32-bit reads/writes
     - Cycle-accurate timings for each memory region
@@ -25,6 +30,9 @@ As of Dec 6, 2026, I have implemented:
     - Display Mode 4
     - Display Mode 5
 
+- DMA Memory Transfer Flow
+    - Sound FIFOs not yet implemented
+
 - Input Support
 
 - Frontend
@@ -35,15 +43,19 @@ As of Dec 6, 2026, I have implemented:
 
 - HLE BIOS (SWI Functions)
     - Halt, IntrWait / VBlankIntrWait
+    - CPUSet + CPUFastSet
+
+- 434 tests
 
 ## How To Use (so far)
-Simply load a ROM (`.gba` file)
+Simply load a ROM (`.gba` file) and play the game.
+If game doesn't load the first time, try to hard reload the tab and try again.
 
 ## Roadmap
-1. DMA 
-2. SWI / BIOS (HLE) (all functions)
-3. OBJ Layer for PPU
-4. VFX for Display
+1. Timers
+2. OBJ Layer for PPU
+3. VFX for Display
+4. SWI / BIOS (HLE) (all functions)
 5. File Saving / Save States
 6. Sound
 
