@@ -31,6 +31,8 @@ As of Dec 24, 2026, I have implemented:
 - DMA Memory Transfer Flow
     - Sound FIFOs not yet implemented
 
+- Timers
+
 - Input Support
 
 - Frontend
@@ -50,7 +52,7 @@ Simply load a ROM (`.gba` file) and play the game.
 If game doesn't load the first time, try to hard reload the tab and try again.
 
 ## Roadmap
-1. Timers
+1. General Display/CPU Optimizations
 2. OBJ Layer for PPU
 3. VFX for Display
 4. SWI / BIOS (HLE) (all functions)
