@@ -396,4 +396,163 @@ mod bus {
         let _ = m.read32(IWRAM);
         assert!(m.is_sequential(IWRAM + 4), "read32 set last_access to (IWRAM,4)");
     }
+
+    #[test]
+    fn pokes_write_without_updating_last_access() {
+        let mut m = mem();
+        m.set_last_access(IWRAM, 4);
+
+        m.poke8(IWRAM + 0x10, 0xAB);
+        assert_eq!(m.peek8(IWRAM + 0x10), 0xAB);
+        assert!(m.is_sequential(IWRAM + 4), "poke8 must not update last_access");
+
+        m.poke16(IWRAM + 0x21, 0xBEEF);
+        assert_eq!(m.peek16(IWRAM + 0x20), 0xBEEF);
+        assert!(m.is_sequential(IWRAM + 4), "poke16 must not update last_access");
+
+        m.poke32(IWRAM + 0x33, 0xDEAD_C0DE);
+        assert_eq!(m.peek32(IWRAM + 0x30), 0xDEAD_C0DE);
+        assert!(m.is_sequential(IWRAM + 4), "poke32 must not update last_access");
+    }
+
+    const TIMER_BASES: [u32; 4] = [0x0400_0100, 0x0400_0104, 0x0400_0108, 0x0400_010C];
+
+    fn seed_io16(m: &mut GBAMemory, addr: u32, value: u16) {
+        let idx = (addr - IO) as usize;
+        let bytes = value.to_le_bytes();
+        m.internal.io_registers[idx] = bytes[0];
+        m.internal.io_registers[idx + 1] = bytes[1];
+    }
+
+    // write16 to each TMxCNT_L updates reload[i] without overwriting counter bytes in io_registers.
+    #[test]
+    fn timer_write16_updates_reload_without_clobbering_io() {
+        let mut m = mem();
+        for (i, &base) in TIMER_BASES.iter().enumerate() {
+            let counter = 0xAA00 + i as u16;
+            let reload = 0x1200 + i as u16;
+            seed_io16(&mut m, base, counter);
+
+            m.write16(base, reload);
+
+            assert_eq!(m.get_timer_reload(i), reload, "timer {i} reload latch");
+            assert_eq!(m.peek16(base), counter, "timer {i} counter bytes preserved");
+        }
+    }
+
+    // write8 to base and base + 1 splices little-endian bytes into reload[i] without touching io_registers.
+    #[test]
+    fn timer_write8_splices_le_bytes_into_reload() {
+        let mut m = mem();
+        for (i, &base) in TIMER_BASES.iter().enumerate() {
+            let counter = 0xBB00 + i as u16;
+            seed_io16(&mut m, base, counter);
+            m.write16(base, 0x1122);
+
+            m.write8(base, 0x78 + i as u8);
+            assert_eq!(m.get_timer_reload(i), 0x1178 + i as u16, "timer {i} low byte");
+            assert_eq!(m.peek16(base), counter, "timer {i} counter unchanged after low byte write");
+
+            m.write8(base + 1, 0x56 + i as u8);
+            assert_eq!(
+                m.get_timer_reload(i),
+                ((0x56 + i as u16) << 8) | (0x78 + i as u16),
+                "timer {i} high byte"
+            );
+            assert_eq!(m.peek16(base), counter, "timer {i} counter unchanged after high byte write");
+        }
+    }
+
+    // write32 to base stores low 16 bits in reload[i] and forwards high 16 bits to TMxCNT_H.
+    #[test]
+    fn timer_write32_splits_reload_and_control() {
+        let mut m = mem();
+        for (i, &base) in TIMER_BASES.iter().enumerate() {
+            let counter = 0xCC00 + i as u16;
+            let reload = 0x3400 + i as u16;
+            let ctrl = 0x00C0 + i as u16;
+            seed_io16(&mut m, base, counter);
+
+            m.write32(base, ((ctrl as u32) << 16) | reload as u32);
+
+            assert_eq!(m.get_timer_reload(i), reload, "timer {i} low half -> reload");
+            assert_eq!(m.peek16(base + 2), ctrl, "timer {i} high half -> TMxCNT_H");
+            assert_eq!(m.peek16(base), counter, "timer {i} counter bytes preserved");
+        }
+    }
+
+    // 8/16/32-bit reads and peeks of timer registers return the counter bytes, not the reload latch.
+    #[test]
+    fn timer_reads_return_counter_not_reload() {
+        let mut m = mem();
+        let base = TIMER_BASES[1];
+        seed_io16(&mut m, base, 0x1357);
+        m.write16(base, 0xDEAD);
+        m.write16(base + 2, 0x00C2);
+
+        assert_eq!(m.peek8(base), 0x57);
+        assert_eq!(m.peek8(base + 1), 0x13);
+        assert_eq!(m.read8(base).0, 0x57);
+        assert_eq!(m.read8(base + 1).0, 0x13);
+        assert_eq!(m.peek16(base), 0x1357);
+        assert_eq!(m.read16(base).0, 0x1357);
+        assert_eq!(m.peek32(base), 0x00C2_1357);
+        assert_eq!(m.read32(base).0, 0x00C2_1357);
+    }
+
+    // Writing TMxCNT_H (base + 2 / base + 3) leaves reload[i] untouched.
+    #[test]
+    fn timer_control_write_does_not_affect_reload() {
+        let mut m = mem();
+        for (i, &base) in TIMER_BASES.iter().enumerate() {
+            m.write16(base, 0x4321 + i as u16);
+            m.write16(base + 2, 0x00C7);
+            assert_eq!(m.get_timer_reload(i), 0x4321 + i as u16);
+            assert_eq!(m.peek16(base + 2), 0x00C7);
+
+            m.write8(base + 2, 0x81);
+            m.write8(base + 3, 0x00);
+            assert_eq!(m.get_timer_reload(i), 0x4321 + i as u16);
+            assert_eq!(m.peek16(base + 2), 0x0081);
+        }
+    }
+
+    // publish_timer_counter writes io_registers directly without clobbering reload[i] or last_access.
+    #[test]
+    fn publish_timer_counter_bypasses_reload_and_last_access() {
+        let mut m = mem();
+        for (i, &base) in TIMER_BASES.iter().enumerate() {
+            let reload = 0x4000 + i as u16;
+            let published = 0xBEE0 + i as u16;
+            m.write16(base, reload);
+            m.set_last_access(IWRAM, 4);
+
+            m.publish_timer_counter(i, published);
+
+            assert_eq!(m.peek16(base), published, "timer {i} counter must be readable on the bus");
+            assert_eq!(m.get_timer_reload(i), reload, "timer {i} reload latch must not be overwritten");
+            assert!(m.is_sequential(IWRAM + 4), "timer {i} publish must not update last_access");
+        }
+    }
+
+    // Unaligned write16/write32 to timer registers force-align down to the halfword/word boundary.
+    #[test]
+    fn timer_unaligned_write16_and_write32_align_down() {
+        let mut m = mem();
+        let base = TIMER_BASES[0];
+        seed_io16(&mut m, base, 0x55AA);
+
+        m.write16(base + 1, 0x2468);
+        assert_eq!(m.get_timer_reload(0), 0x2468);
+        assert_eq!(m.peek16(base), 0x55AA);
+
+        m.write16(base + 3, 0x00C1);
+        assert_eq!(m.peek16(base + 2), 0x00C1);
+        assert_eq!(m.get_timer_reload(0), 0x2468);
+
+        m.write32(base + 2, 0x0083_9ABC);
+        assert_eq!(m.get_timer_reload(0), 0x9ABC);
+        assert_eq!(m.peek16(base + 2), 0x0083);
+        assert_eq!(m.peek16(base), 0x55AA);
+    }
 }

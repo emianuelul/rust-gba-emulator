@@ -1,6 +1,7 @@
 use super::GBAMemory;
 use crate::interrupt::registers::IF_ADDR;
 use crate::system_ctrl::registers::WAITCNT_ADDR;
+use crate::timers::registers::TIMERXCNT_COUNTER_RELOAD_ADDRS;
 use crate::util::logging::targets;
 use crate::util::utility_fns::{align16, align32, is_imc, touches_addr};
 use tracing::{error, warn};
@@ -38,6 +39,22 @@ impl GBAMemory {
             // EDGECASE
             0x04000000..=0x040003FF => {
                 let index = (addr - 0x04000000) as usize;
+
+                for (i, &base) in TIMERXCNT_COUNTER_RELOAD_ADDRS.iter().enumerate() {
+                    if addr == base {
+                        let mut bytes = self.reload[i].to_le_bytes();
+                        bytes[0] = data;
+                        self.reload[i] = u16::from_le_bytes(bytes);
+                        return;
+                    }
+                    if addr == base + 1 {
+                        let mut bytes = self.reload[i].to_le_bytes();
+                        bytes[1] = data;
+                        self.reload[i] = u16::from_le_bytes(bytes);
+                        return;
+                    }
+                }
+
                 if matches!(addr, 0x0400_0202 | 0x0400_0203) {
                     self.internal.io_registers[index] &= !data;
                 } else {
@@ -67,6 +84,14 @@ impl GBAMemory {
             tracing::warn!("DMA reg write: addr={:08X} data={:08X}", addr, data);
         }
 
+        if let Some(i) = TIMERXCNT_COUNTER_RELOAD_ADDRS
+            .iter()
+            .position(|&base| base == addr)
+        {
+            self.reload[i] = data;
+            return;
+        }
+
         let bytes = data.to_le_bytes();
         self.write8_internal(addr, bytes[0]);
         self.write8_internal(addr + 1, bytes[1]);
@@ -75,6 +100,15 @@ impl GBAMemory {
     fn write32_internal(&mut self, addr: u32, data: u32) {
         if (0x040000B0..=0x040000DF).contains(&addr) {
             tracing::warn!("DMA reg write: addr={:08X} data={:08X}", addr, data);
+        }
+
+        if let Some(i) = TIMERXCNT_COUNTER_RELOAD_ADDRS
+            .iter()
+            .position(|&base| base == addr)
+        {
+            self.reload[i] = data as u16;
+            self.write16_internal(addr + 2, (data >> 16) as u16);
+            return;
         }
 
         let bytes = data.to_le_bytes();
@@ -188,7 +222,12 @@ impl GBAMemory {
 impl GBAMemory {
     pub fn write8(&mut self, addr: u32, data: u8) -> u32 {
         let clk: u32 = self.get_access_clk(addr, 1, self.is_sequential(addr));
+        self.poke8(addr, data);
+        self.last_access.set((addr, 1));
+        clk
+    }
 
+    pub fn poke8(&mut self, addr: u32, data: u8) {
         match addr {
             0x00000000..=0x04FFFFFF => {
                 self.write8_internal(addr, data);
@@ -214,14 +253,18 @@ impl GBAMemory {
                 addr
             ),
         }
-
-        self.last_access.set((addr, 1));
-        clk
     }
 
     pub fn write16(&mut self, addr: u32, data: u16) -> u32 {
         let addr = align16(addr);
         let clk: u32 = self.get_access_clk(addr, 2, self.is_sequential(addr));
+        self.poke16(addr, data);
+        self.last_access.set((addr, 2));
+        clk
+    }
+
+    pub fn poke16(&mut self, addr: u32, data: u16) {
+        let addr = align16(addr);
 
         match addr {
             0x00000000..=0x04FFFFFF => {
@@ -248,14 +291,18 @@ impl GBAMemory {
                 addr
             ),
         }
-
-        self.last_access.set((addr, 2));
-        clk
     }
 
     pub fn write32(&mut self, addr: u32, data: u32) -> u32 {
         let addr = align32(addr);
         let clk: u32 = self.get_access_clk(addr, 4, self.is_sequential(addr));
+        self.poke32(addr, data);
+        self.last_access.set((addr, 4));
+        clk
+    }
+
+    pub fn poke32(&mut self, addr: u32, data: u32) {
+        let addr = align32(addr);
 
         match addr {
             0x00000000..=0x04FFFFFF => {
@@ -282,8 +329,5 @@ impl GBAMemory {
                 addr
             ),
         }
-
-        self.last_access.set((addr, 4));
-        clk
     }
 }

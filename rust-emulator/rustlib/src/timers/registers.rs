@@ -1,8 +1,8 @@
 use crate::register;
 
 // addr + x * 4 where x is the timer index
-pub const TIMERXCNT_ADDR: u32 = 0x0400_0100;
-pub const TIMERXCNT_COUNTER_RELOAD: u32 = 0x0400_0100;
+pub const TIMERXCNT_COUNTER_RELOAD_ADDRS: [u32; 4] =
+    [0x0400_0100, 0x0400_0104, 0x0400_0108, 0x0400_010C];
 
 const TIMERXCNT_COUNTER: (usize, usize) = (0, 16);
 const TIMERXCNT_PRESCALER: (usize, usize) = (16, 2);

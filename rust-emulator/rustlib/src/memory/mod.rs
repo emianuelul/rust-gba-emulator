@@ -4,6 +4,7 @@ mod tests;
 mod writes;
 
 use crate::system_ctrl::registers::{IMC_ADDR, WAITCNT_ADDR};
+use crate::timers::registers::TIMERXCNT_COUNTER_RELOAD_ADDRS;
 use crate::util::utility_fns::is_imc;
 use std::cell::Cell;
 
@@ -51,6 +52,7 @@ pub struct GBAMemory {
     display: DisplayMemory,
     external: ExternalMemory,
     pub cache: Cache,
+    pub reload: [u16; 4],
 }
 
 // INIT
@@ -234,13 +236,27 @@ impl GBAMemory {
             display: DisplayMemory::new(),
             external: ExternalMemory::new(rom_data),
             cache: Cache::new(),
+            reload: [0, 0, 0, 0],
         };
 
         // REMOVE: AFTER BIOS INIT
-        returned.write16(WAITCNT_ADDR, TEMP_WAITCNT);
-        returned.write32(IMC_ADDR, TEMP_IMC);
+        returned.poke16(WAITCNT_ADDR, TEMP_WAITCNT);
+        returned.poke32(IMC_ADDR, TEMP_IMC);
         inject_irq_handler(&mut returned);
 
         returned
+    }
+
+    pub fn get_timer_reload(&self, index: usize) -> u16 {
+        self.reload[index]
+    }
+
+    pub fn publish_timer_counter(&mut self, index: usize, value: u16) {
+        let addr = TIMERXCNT_COUNTER_RELOAD_ADDRS[index];
+        let offset = (addr - 0x0400_0000) as usize;
+        let bytes = value.to_le_bytes();
+
+        self.internal.io_registers[offset] = bytes[0];
+        self.internal.io_registers[offset + 1] = bytes[1];
     }
 }
