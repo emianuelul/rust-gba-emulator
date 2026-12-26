@@ -7,14 +7,16 @@ mod interrupt;
 mod memory;
 mod ppu;
 mod system_ctrl;
+mod timers;
 mod util;
 
 use crate::cpu::Cpu;
-use crate::dma::registers::{get_dma_dad, get_dma_sad, RegDmaCnt, DMAX_ADDRS};
 use crate::dma::GBADma;
-use crate::input::registers::{RegKeycnt, RegKeyinput, KEYCNT_ADDR, KEYINPUT_ADDR};
+use crate::dma::registers::{DMAX_ADDRS, RegDmaCnt, get_dma_dad, get_dma_sad};
+use crate::input::registers::{KEYCNT_ADDR, KEYINPUT_ADDR, RegKeycnt, RegKeyinput};
 use crate::memory::GBAMemory;
 use crate::ppu::Ppu;
+use crate::timers::GBATimer;
 use std::sync::Once;
 
 static INIT: Once = Once::new();
@@ -26,6 +28,7 @@ pub struct GBAEngine {
     ppu: Ppu,
     pending_clk: u32,
     dma: [GBADma; 4],
+    timers: [GBATimer; 4],
 }
 
 #[wasm_bindgen]
@@ -39,6 +42,7 @@ impl GBAEngine {
             ppu: Ppu::new(),
             pending_clk: 0,
             dma: std::array::from_fn(GBADma::new),
+            timers: std::array::from_fn(GBATimer::new),
         };
 
         let enabled: Vec<bool> = log_categories.iter().map(|&flag| flag != 0).collect();
@@ -131,9 +135,9 @@ impl GBAEngine {
         self.trigger_dma_imm_or_special();
 
         let mut chosen: Option<usize> = None;
-        for i in 0..4 {
-            if self.dma[i].was_enabled && self.dma[i].triggered {
-                chosen = Some(i);
+        for dma in self.dma.iter_mut() {
+            if dma.was_enabled && dma.triggered {
+                chosen = Some(dma.index);
                 break;
             }
         }
@@ -143,6 +147,11 @@ impl GBAEngine {
         } else {
             std::mem::take(&mut self.pending_clk) + self.cpu.step(&mut self.memory)
         };
+
+        let mut previous: u16 = 0;
+        for timer in self.timers.iter_mut() {
+            previous = timer.step(&mut self.memory, clk, previous);
+        }
 
         if self.ppu.step(&mut self.memory, clk) {
             draw = true;
@@ -154,19 +163,19 @@ impl GBAEngine {
     }
 
     fn trigger_dma_imm_or_special(&mut self) {
-        (0..4).into_iter().for_each(|i| {
-            let dma_cnt: RegDmaCnt = self.memory.peek32(DMAX_ADDRS[i]).into();
+        for dma in self.dma.iter_mut() {
+            let dma_cnt: RegDmaCnt = self.memory.peek32(DMAX_ADDRS[dma.index]).into();
 
-            if dma_cnt.enable && !self.dma[i].was_enabled {
-                self.dma[i].was_enabled = true;
+            if dma_cnt.enable && !dma.was_enabled {
+                dma.was_enabled = true;
 
-                self.dma[i].ctrl = dma_cnt;
-                self.dma[i].sad = get_dma_sad(&self.memory, i);
-                self.dma[i].dad = get_dma_dad(&self.memory, i);
+                dma.ctrl = dma_cnt;
+                dma.sad = get_dma_sad(&self.memory, dma.index);
+                dma.dad = get_dma_dad(&self.memory, dma.index);
 
-                self.dma[i].working_count = self.dma[i].get_working_count();
+                dma.working_count = dma.get_working_count();
 
-                self.dma[i].triggered = match dma_cnt.start_timing {
+                dma.triggered = match dma_cnt.start_timing {
                     // immediate
                     0 => true,
 
@@ -181,20 +190,20 @@ impl GBAEngine {
                     }
                 };
             } else if !dma_cnt.enable {
-                self.dma[i].triggered = false;
-                self.dma[i].was_enabled = false;
+                dma.triggered = false;
+                dma.was_enabled = false;
             }
-        });
+        }
     }
 
     fn trigger_dma_ppu_events(&mut self) {
-        (0..4).into_iter().for_each(|i| {
-            if (self.dma[i].was_enabled && self.dma[i].ctrl.start_timing == 2 && self.ppu.hblank)
-                || self.dma[i].was_enabled && self.dma[i].ctrl.start_timing == 1 && self.ppu.vblank
+        for dma in self.dma.iter_mut() {
+            if (dma.was_enabled && dma.ctrl.start_timing == 2 && self.ppu.hblank)
+                || dma.was_enabled && dma.ctrl.start_timing == 1 && self.ppu.vblank
             {
-                self.dma[i].triggered = true;
+                dma.triggered = true;
             }
-        });
+        }
     }
 }
 
