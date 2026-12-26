@@ -555,4 +555,61 @@ mod bus {
         assert_eq!(m.peek16(base + 2), 0x0083);
         assert_eq!(m.peek16(base), 0x55AA);
     }
+
+    #[test]
+    fn io_unused_bits_are_masked_on_write() {
+        let mut m = mem();
+
+        m.write16(0x0400_0004, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_0004), 0xFF3F);
+
+        m.write16(0x0400_0006, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_0006), 0x00FF);
+
+        m.write16(0x0400_0008, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_0008), 0xDFFF);
+        m.write16(0x0400_000A, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_000A), 0xDFFF);
+        m.write16(0x0400_000C, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_000C), 0xFFFF);
+        m.write16(0x0400_000E, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_000E), 0xFFFF);
+
+        for offset in (0x010u32..=0x01E).step_by(2) {
+            m.write16(IO + offset, 0xFFFF);
+            assert_eq!(m.peek16(IO + offset), 0x01FF);
+        }
+
+        for &addr in &[0x0400_0028u32, 0x0400_002C, 0x0400_0038, 0x0400_003C] {
+            m.write32(addr, 0xFFFF_FFFF);
+            assert_eq!(m.peek32(addr), 0x0FFF_FFFF);
+        }
+
+        for &addr in &[0x0400_00BAu32, 0x0400_00C6, 0x0400_00D2] {
+            m.write16(addr, 0xFFFF);
+            assert_eq!(m.peek16(addr), 0xF7E0);
+        }
+        m.write16(0x0400_00DE, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_00DE), 0xFFE0);
+
+        for &addr in &[0x0400_0102u32, 0x0400_0106, 0x0400_010A, 0x0400_010E] {
+            m.write16(addr, 0xFFFF);
+            assert_eq!(m.peek16(addr), 0x00C7);
+        }
+
+        m.write16(0x0400_0130, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_0130), 0x03FF);
+        m.write16(0x0400_0132, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_0132), 0xC3FF);
+
+        m.write16(0x0400_0200, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_0200), 0x3FFF);
+        m.raise_if_interrupt(0x3FFF);
+        m.write16(0x0400_0202, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_0202), 0x0000);
+        m.write16(0x0400_0204, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_0204), 0xDFFF);
+        m.write32(0x0400_0208, 0xFFFF_FFFF);
+        assert_eq!(m.peek32(0x0400_0208), 0x0000_0001);
+    }
 }

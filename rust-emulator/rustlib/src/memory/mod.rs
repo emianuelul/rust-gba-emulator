@@ -1,3 +1,4 @@
+mod io_masks;
 mod reads;
 #[cfg(test)]
 mod tests;

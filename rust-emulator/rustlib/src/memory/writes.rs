@@ -1,3 +1,4 @@
+use super::io_masks::io_write_mask;
 use super::GBAMemory;
 use crate::interrupt::registers::IF_ADDR;
 use crate::system_ctrl::registers::WAITCNT_ADDR;
@@ -55,10 +56,12 @@ impl GBAMemory {
                     }
                 }
 
+                let mask = io_write_mask(index);
                 if matches!(addr, 0x0400_0202 | 0x0400_0203) {
-                    self.internal.io_registers[index] &= !data;
+                    self.internal.io_registers[index] &= !(data & mask);
                 } else {
-                    self.internal.io_registers[index] = data;
+                    self.internal.io_registers[index] =
+                        (self.internal.io_registers[index] & !mask) | (data & mask);
                 }
             }
 
