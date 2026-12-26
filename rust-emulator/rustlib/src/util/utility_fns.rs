@@ -29,18 +29,18 @@ pub fn mul_get_m(value: u32, signed: bool) -> u32 {
     }
 }
 
-pub fn get_bit(data: u32, pos: usize) -> u8 {
-    ((data >> pos) & 1) as u8
-}
-
 pub fn get_field_bits(raw: u32, (start, len): (usize, usize)) -> u32 {
-    let mut field_value: u32 = 0;
-    for i in (0..len).rev() {
-        let offset = start + i;
-        let bit = get_bit(raw, offset);
-        field_value = (field_value << 1) | (bit as u32);
+    if len == 0 {
+        return 0;
     }
-    field_value
+
+    let mask = if len == 32 {
+        u32::MAX
+    } else {
+        (1u32 << len) - 1
+    };
+
+    (raw >> start) & mask
 }
 
 #[cfg(test)]
@@ -88,15 +88,6 @@ mod tests {
         assert!(!is_imc(0x0400_0804));
         assert!(!is_imc(0x0400_07FF));
         assert!(!is_imc(0x0500_0800));
-    }
-
-    // get_bit returns the single bit at a position.
-    #[test]
-    fn get_bit_reads_single_bit() {
-        assert_eq!(get_bit(0b1010, 0), 0);
-        assert_eq!(get_bit(0b1010, 1), 1);
-        assert_eq!(get_bit(0x8000_0000, 31), 1);
-        assert_eq!(get_bit(0, 31), 0);
     }
 
     // get_field_bits extracts `len` bits starting at `start`.

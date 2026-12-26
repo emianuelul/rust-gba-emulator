@@ -49,7 +49,7 @@ pub enum IfInterrupts {
     Hblank,
     Vcountermatch,
     Timer0,
-    Timer,
+    Timer1,
     Timer2,
     Timer3,
     Serialcommunication,
@@ -97,7 +97,7 @@ pub fn get_pending_interrupts(if_reg: RegIf) -> Vec<IfInterrupts> {
     }
 
     if if_reg.timer1 {
-        result.push(IfInterrupts::Timer);
+        result.push(IfInterrupts::Timer1);
     }
 
     if if_reg.timer2 {
