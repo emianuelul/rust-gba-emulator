@@ -130,6 +130,134 @@ mod bus {
         assert_eq!(m.peek16(VRAM + 0x2_0000 + 0x1_0000), 0x0F0F, "128KB mirror");
     }
 
+    const DISPCNT: u32 = 0x0400_0000;
+
+    fn set_bg_mode(m: &mut GBAMemory, mode: u16) {
+        m.write16(DISPCNT, mode);
+        assert_eq!(m.registers.dispcnt.bg_mode, mode as u8);
+    }
+
+    #[test]
+    fn pram_byte_write_duplicates_into_halfword() {
+        let mut m = mem();
+        m.write16(PRAM + 0x20, 0x1234);
+        m.write8(PRAM + 0x20, 0xAB);
+        assert_eq!(m.peek16(PRAM + 0x20), 0xABAB);
+
+        m.write16(PRAM + 0x40, 0x1234);
+        m.write8(PRAM + 0x41, 0xCD);
+        assert_eq!(m.peek16(PRAM + 0x40), 0xCDCD);
+        assert_eq!(m.peek16(PRAM + 0x42), 0x0000);
+        assert_eq!(m.peek16(PRAM + 0x3E), 0x0000);
+    }
+
+    #[test]
+    fn pram_byte_write_respects_1kb_mirror() {
+        let mut m = mem();
+        m.write8(PRAM + 0x400 + 0x11, 0x5A);
+        assert_eq!(m.peek16(PRAM + 0x10), 0x5A5A);
+    }
+
+    #[test]
+    fn bg_vram_byte_write_duplicates_into_halfword() {
+        for mode in [0u16, 3] {
+            let mut m = mem();
+            set_bg_mode(&mut m, mode);
+            m.write8(VRAM + 0x100, 0x12);
+            assert_eq!(m.peek16(VRAM + 0x100), 0x1212, "mode {mode} even byte");
+            m.write8(VRAM + 0x203, 0x34);
+            assert_eq!(m.peek16(VRAM + 0x202), 0x3434, "mode {mode} odd byte");
+            assert_eq!(m.peek16(VRAM + 0x200), 0x0000, "mode {mode} neighbour");
+        }
+    }
+
+    #[test]
+    fn vram_obj_boundary_tile_modes() {
+        for mode in 0u16..=2 {
+            let mut m = mem();
+            set_bg_mode(&mut m, mode);
+            m.write8(VRAM + 0xFFFF, 0x77);
+            assert_eq!(m.peek16(VRAM + 0xFFFE), 0x7777, "mode {mode}: last BG byte");
+            m.write16(VRAM + 0x1_0000, 0x1234);
+            m.write8(VRAM + 0x1_0000, 0xEE);
+            m.write8(VRAM + 0x1_0001, 0xEE);
+            assert_eq!(m.peek16(VRAM + 0x1_0000), 0x1234, "mode {mode}: OBJ ignored");
+            m.write8(VRAM + 0x1_4000, 0xEE);
+            assert_eq!(m.peek16(VRAM + 0x1_4000), 0x0000, "mode {mode}: 0x14000 is OBJ");
+        }
+    }
+
+    #[test]
+    fn vram_obj_boundary_bitmap_modes() {
+        for mode in 3u16..=5 {
+            let mut m = mem();
+            set_bg_mode(&mut m, mode);
+            m.write8(VRAM + 0x1_0000, 0x42);
+            assert_eq!(m.peek16(VRAM + 0x1_0000), 0x4242, "mode {mode}: 0x10000 is BG");
+            m.write8(VRAM + 0x1_3FFF, 0x43);
+            assert_eq!(m.peek16(VRAM + 0x1_3FFE), 0x4343, "mode {mode}: last BG byte");
+            m.write16(VRAM + 0x1_4000, 0x1234);
+            m.write8(VRAM + 0x1_4000, 0xEE);
+            m.write8(VRAM + 0x1_4001, 0xEE);
+            assert_eq!(m.peek16(VRAM + 0x1_4000), 0x1234, "mode {mode}: OBJ ignored");
+        }
+    }
+
+    #[test]
+    fn vram_byte_write_mirrored_address() {
+        let mut m = mem();
+        set_bg_mode(&mut m, 0);
+        m.write8(VRAM + 0x2_0101, 0x99);
+        assert_eq!(m.peek16(VRAM + 0x100), 0x9999);
+
+        m.write8(VRAM + 0x1_8000, 0x99);
+        assert_eq!(m.peek16(VRAM + 0x1_0000), 0x0000);
+
+        set_bg_mode(&mut m, 3);
+        m.write8(VRAM + 0x1_8000, 0x99);
+        assert_eq!(m.peek16(VRAM + 0x1_0000), 0x9999);
+        m.write8(VRAM + 0x1_C000, 0x99);
+        assert_eq!(m.peek16(VRAM + 0x1_4000), 0x0000);
+    }
+
+    #[test]
+    fn oam_byte_write_ignored() {
+        let mut m = mem();
+        m.write16(OAM + 0x10, 0xBEEF);
+        m.write8(OAM + 0x10, 0x11);
+        m.write8(OAM + 0x11, 0x22);
+        m.write8(OAM + 0x400 + 0x10, 0x33);
+        assert_eq!(m.peek16(OAM + 0x10), 0xBEEF);
+    }
+
+    #[test]
+    fn wide_display_writes_not_duplicated() {
+        let mut m = mem();
+        m.write16(PRAM + 0x2, 0x1234);
+        m.write32(PRAM + 0x8, 0xDEAD_BEEF);
+        assert_eq!(m.peek16(PRAM + 0x2), 0x1234);
+        assert_eq!(m.peek32(PRAM + 0x8), 0xDEAD_BEEF);
+
+        m.write16(VRAM + 0x2, 0x1234);
+        m.write32(VRAM + 0x1_0000, 0xCAFE_BABE);
+        assert_eq!(m.peek16(VRAM + 0x2), 0x1234);
+        assert_eq!(m.peek32(VRAM + 0x1_0000), 0xCAFE_BABE);
+
+        m.write16(OAM + 0x2, 0x1234);
+        m.write32(OAM + 0x8, 0x0102_0304);
+        assert_eq!(m.peek16(OAM + 0x2), 0x1234);
+        assert_eq!(m.peek32(OAM + 0x8), 0x0102_0304);
+    }
+
+    #[test]
+    fn display_byte_write_timing_unchanged() {
+        let mut m = mem();
+        assert_eq!(m.write8(PRAM + 0x10, 0x1), 1);
+        assert_eq!(m.write8(VRAM + 0x10, 0x1), 1);
+        assert_eq!(m.write8(VRAM + 0x1_0000, 0x1), 1);
+        assert_eq!(m.write8(OAM + 0x10, 0x1), 1);
+    }
+
     // ---------------------------- alignment ----------------------------
 
     // read16 force-aligns to a halfword boundary (drops bit 0).

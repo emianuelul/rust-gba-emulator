@@ -179,7 +179,16 @@ impl GBAMemory {
 // TODO: revisit after ppu (+1 clk if during scanline render)
 // DISPLAY MEMORY WRITES
 impl GBAMemory {
-    fn write8_display(&mut self, addr: u32, data: u8) {
+    fn vram_index(addr: u32) -> usize {
+        let mirrored = (addr - 0x06000000) % (128 * 1024);
+        if mirrored >= 96 * 1024 {
+            (mirrored - 32 * 1024) as usize
+        } else {
+            mirrored as usize
+        }
+    }
+
+    fn store8_display(&mut self, addr: u32, data: u8) {
         match addr {
             0x05000000..=0x05FFFFFF => {
                 let index = ((addr - 0x05000000) % self.display.palette_ram.len() as u32) as usize;
@@ -187,13 +196,7 @@ impl GBAMemory {
             }
 
             0x06000000..=0x06FFFFFF => {
-                let mirrored = (addr - 0x06000000) % (128 * 1024);
-                let index = if mirrored >= 96 * 1024 {
-                    (mirrored - 32 * 1024) as usize
-                } else {
-                    mirrored as usize
-                };
-
+                let index = Self::vram_index(addr);
                 self.display.vram[index] = data;
             }
 
@@ -208,18 +211,51 @@ impl GBAMemory {
         }
     }
 
+    fn write8_display(&mut self, addr: u32, data: u8) {
+        match addr {
+            0x05000000..=0x05FFFFFF => {
+                let len = self.display.palette_ram.len() as u32;
+                let index = (((addr - 0x05000000) % len) & !1) as usize;
+                self.display.palette_ram[index] = data;
+                self.display.palette_ram[index + 1] = data;
+            }
+
+            0x06000000..=0x06FFFFFF => {
+                let obj_start = if self.registers.dispcnt.bg_mode >= 3 {
+                    0x14000
+                } else {
+                    0x10000
+                };
+
+                let index = Self::vram_index(addr) & !1;
+                if index >= obj_start {
+                    return;
+                }
+
+                self.display.vram[index] = data;
+                self.display.vram[index + 1] = data;
+            }
+
+            0x07000000..=0x07FFFFFF => {}
+
+            _ => {
+                error!(target: targets::MEMORY, "Couldn't write addr {:#x?} in display memory", addr)
+            }
+        }
+    }
+
     fn write16_display(&mut self, addr: u32, data: u16) {
         let bytes = data.to_le_bytes();
-        self.write8_display(addr, bytes[0]);
-        self.write8_display(addr + 1, bytes[1]);
+        self.store8_display(addr, bytes[0]);
+        self.store8_display(addr + 1, bytes[1]);
     }
 
     fn write32_display(&mut self, addr: u32, data: u32) {
         let bytes = data.to_le_bytes();
-        self.write8_display(addr, bytes[0]);
-        self.write8_display(addr + 1, bytes[1]);
-        self.write8_display(addr + 2, bytes[2]);
-        self.write8_display(addr + 3, bytes[3]);
+        self.store8_display(addr, bytes[0]);
+        self.store8_display(addr + 1, bytes[1]);
+        self.store8_display(addr + 2, bytes[2]);
+        self.store8_display(addr + 3, bytes[3]);
     }
 }
 
