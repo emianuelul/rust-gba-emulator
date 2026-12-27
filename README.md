@@ -8,7 +8,7 @@ LLM's were used in this project for tasks such as generating unit / integration 
 Emulator has been tested against various community made test ROMs (such as LibTonc, mGBA Test Suite, FuzzyARM).
 As of Dec 24, 2026 DOOM is playable (though some bugs may exist due to other unimplemented features).
 
-As of Dec 24, 2026, I have implemented:
+As of Dec 26, 2026, I have implemented:
 - Memory Bus Functionality:
     - 8/16/32-bit reads/writes
     - Cycle-accurate timings for each memory region
