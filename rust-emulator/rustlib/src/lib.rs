@@ -68,6 +68,42 @@ impl GBAEngine {
 
 #[wasm_bindgen]
 impl GBAEngine {
+    pub fn step(&mut self) -> bool {
+        let mut draw = false;
+
+        self.trigger_dma_imm_or_special();
+
+        let mut chosen: Option<usize> = None;
+        for dma in self.dma.iter_mut() {
+            if dma.was_enabled && dma.triggered {
+                chosen = Some(dma.index);
+                break;
+            }
+        }
+
+        let clk = if let Some(picked) = chosen {
+            std::mem::take(&mut self.pending_clk) + self.dma[picked].step(&mut self.memory)
+        } else {
+            std::mem::take(&mut self.pending_clk) + self.cpu.step(&mut self.memory)
+        };
+
+        let mut previous: u16 = 0;
+        for timer in self.timers.iter_mut() {
+            previous = timer.step(&mut self.memory, clk, previous);
+        }
+
+        if self.ppu.step(&mut self.memory, clk) {
+            draw = true;
+        }
+
+        self.trigger_dma_ppu_events();
+
+        draw
+    }
+}
+
+#[wasm_bindgen]
+impl GBAEngine {
     pub fn get_screen_pointer(&self) -> *const u32 {
         self.ppu.display.screen.as_ptr()
     }
@@ -127,41 +163,7 @@ impl GBAEngine {
     }
 }
 
-#[wasm_bindgen]
 impl GBAEngine {
-    pub fn step(&mut self) -> bool {
-        let mut draw = false;
-
-        self.trigger_dma_imm_or_special();
-
-        let mut chosen: Option<usize> = None;
-        for dma in self.dma.iter_mut() {
-            if dma.was_enabled && dma.triggered {
-                chosen = Some(dma.index);
-                break;
-            }
-        }
-
-        let clk = if let Some(picked) = chosen {
-            std::mem::take(&mut self.pending_clk) + self.dma[picked].step(&mut self.memory)
-        } else {
-            std::mem::take(&mut self.pending_clk) + self.cpu.step(&mut self.memory)
-        };
-
-        let mut previous: u16 = 0;
-        for timer in self.timers.iter_mut() {
-            previous = timer.step(&mut self.memory, clk, previous);
-        }
-
-        if self.ppu.step(&mut self.memory, clk) {
-            draw = true;
-        }
-
-        self.trigger_dma_ppu_events();
-
-        draw
-    }
-
     fn trigger_dma_imm_or_special(&mut self) {
         for dma in self.dma.iter_mut() {
             let dma_cnt: RegDmaCnt = self.memory.peek32(DMAX_ADDRS[dma.index]).into();
@@ -206,7 +208,6 @@ impl GBAEngine {
         }
     }
 }
-
 fn init_keyinput(memory: &mut GBAMemory) {
     let mut keycnt: RegKeycnt = memory.read16(KEYCNT_ADDR).0.into();
     let mut keyinput: RegKeyinput = memory.read16(KEYINPUT_ADDR).0.into();

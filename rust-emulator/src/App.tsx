@@ -8,6 +8,12 @@ const MAX_STEPS_PER_FRAME = 1_000_000;
 // cpu, arm, thumb, memory, interrupt
 const DEBUG = [0, 0, 0, 0, 0];
 
+declare global {
+  interface Window {
+    perf?: boolean;
+  }
+}
+
 const KEY_MAP: Record<string, number> = {
   KeyK: 0, // A
   KeyJ: 1, // B
@@ -46,6 +52,7 @@ export default function App() {
   const lastRef = useRef(0);
   const accRef = useRef(0);
   const heldRef = useRef<Set<number>>(new Set());
+  const statsRef = useRef({ emu: 0, draw: 0, frames: 0, draws: 0, rafs: 0 });
 
   const [ready, setReady] = useState(false);
   const [romName, setRomName] = useState("");
@@ -124,31 +131,47 @@ export default function App() {
     accRef.current += Math.min(now - lastRef.current, 100);
     lastRef.current = now;
 
+    const s = statsRef.current;
     let drew = false;
+
+    const emuStart = performance.now();
     while (accRef.current >= FRAME_MS) {
       accRef.current -= FRAME_MS;
       for (let i = 0; i < MAX_STEPS_PER_FRAME; i++) {
-        const drawFrame = engine.step();
-        if (drawFrame) {
+        if (engine.step()) {
           drew = true;
+          s.frames++;
           break;
         }
       }
     }
+    s.emu += performance.now() - emuStart;
 
     if (drew) {
+      const drawStart = performance.now();
       const pixels = new Uint8ClampedArray(
         memory.buffer,
         engine.get_screen_pointer(),
         W * H * 4,
       );
       ctx.putImageData(new ImageData(pixels, W, H), 0, 0);
+      s.draw += performance.now() - drawStart;
+      s.draws++;
+    }
+
+    if (++s.rafs === 60) {
+      if (window.perf) {
+        console.log(
+          `emu ${(s.emu / s.frames).toFixed(2)} ms/frame, ` +
+          `draw ${(s.draw / s.draws).toFixed(2)} ms, ` +
+          `${(s.frames / s.rafs).toFixed(2)} frames/rAF`,
+        );
+      }
+      statsRef.current = { emu: 0, draw: 0, frames: 0, draws: 0, rafs: 0 };
     }
 
     rafRef.current = requestAnimationFrame(frame);
-  }
-
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+  } async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !memoryRef.current) return;
