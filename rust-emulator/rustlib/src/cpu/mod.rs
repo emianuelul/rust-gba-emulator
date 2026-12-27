@@ -1,8 +1,6 @@
-use crate::interrupt::registers::{IE_ADDR, IF_ADDR, RegIme};
 use crate::memory::GBAMemory;
-use crate::ppu::registers::VCOUNT_ADDR;
+use crate::util::constants::*;
 use crate::util::logging::targets;
-use crate::{interrupt::registers::IME_ADDR, util::constants::*};
 use bitmatch::bitmatch;
 use std::collections::HashMap;
 use tracing::debug_span;
@@ -167,7 +165,7 @@ impl Cpu {
     pub fn step(&mut self, memory: &mut GBAMemory) -> u32 {
         if matches!(self.get_cpu_mode(), CPUMode::Irq | CPUMode::UserSys) {
             tracing::debug!(target: targets::INTERRUPT, "step: mode={:?} pc={:#010X} vcount={} ibit={}",
-        self.get_cpu_mode(), self.registers.pc, memory.read16(VCOUNT_ADDR).0, self.get_cpsr_bit(IRQ_FLAG));
+        self.get_cpu_mode(), self.registers.pc, memory.registers.vcount.current_scanline, self.get_cpsr_bit(IRQ_FLAG));
         }
 
         let pc = self.registers.pc;
@@ -180,7 +178,7 @@ impl Cpu {
                 .entered();
 
         if matches!(self.halt, HaltType::Halt) {
-            if memory.read16(IE_ADDR).0 & memory.read16(IF_ADDR).0 == 0 {
+            if u16::from(memory.registers.ie) & u16::from(memory.registers.if_) == 0 {
                 return 1;
             }
             self.halt = HaltType::Normal;
@@ -220,10 +218,9 @@ impl Cpu {
     }
 
     fn check_interrupt_pending(&self, memory: &GBAMemory) -> bool {
-        let ime: RegIme = memory.peek32(IME_ADDR).into();
-        let ie: u16 = memory.peek16(IE_ADDR);
-        let if_: u16 = memory.peek16(IF_ADDR);
-        ime.enable && (ie & if_) != 0 && self.get_cpsr_bit(IRQ_FLAG) == 0
+        let ie: u16 = memory.registers.ie.into();
+        let if_: u16 = memory.registers.if_.into();
+        memory.registers.ime.enable && (ie & if_) != 0 && self.get_cpsr_bit(IRQ_FLAG) == 0
     }
 
     fn enter_irq_mode(&mut self) {

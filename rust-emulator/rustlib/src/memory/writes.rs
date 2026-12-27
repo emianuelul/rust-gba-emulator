@@ -1,10 +1,16 @@
-use super::io_masks::io_write_mask;
 use super::GBAMemory;
+use crate::dma::registers::{DMA_ADDR_END, DMA_ADDR_START};
+use crate::input::registers::{INPUT_ADDR_END, INPUT_ADDR_START};
 use crate::interrupt::registers::IF_ADDR;
-use crate::system_ctrl::registers::WAITCNT_ADDR;
-use crate::timers::registers::TIMERXCNT_COUNTER_RELOAD_ADDRS;
+use crate::interrupt::registers::{INTERRUPT_ADDR_END, INTERRUPT_ADDR_START};
+use crate::memory::io_masks::io_write_mask;
+use crate::ppu::registers::{PPU_ADDR_END, PPU_ADDR_START};
+use crate::system_ctrl::registers::{WAITCNT_ADDR_END, WAITCNT_ADDR_START};
+use crate::timers::registers::{
+    TIMERCNT_ADDR_END, TIMERCNT_ADDR_START, TIMERXCNT_COUNTER_RELOAD_ADDRS,
+};
 use crate::util::logging::targets;
-use crate::util::utility_fns::{align16, align32, is_imc, touches_addr};
+use crate::util::utility_fns::{align16, align32, is_imc};
 use tracing::{error, warn};
 
 // INTERNAL MEMORY WRITES
@@ -41,18 +47,20 @@ impl GBAMemory {
             0x04000000..=0x040003FF => {
                 let index = (addr - 0x04000000) as usize;
 
-                for (i, &base) in TIMERXCNT_COUNTER_RELOAD_ADDRS.iter().enumerate() {
-                    if addr == base {
-                        let mut bytes = self.reload[i].to_le_bytes();
-                        bytes[0] = data;
-                        self.reload[i] = u16::from_le_bytes(bytes);
-                        return;
-                    }
-                    if addr == base + 1 {
-                        let mut bytes = self.reload[i].to_le_bytes();
-                        bytes[1] = data;
-                        self.reload[i] = u16::from_le_bytes(bytes);
-                        return;
+                if (TIMERCNT_ADDR_START..=TIMERCNT_ADDR_END).contains(&addr) {
+                    for (i, &base) in TIMERXCNT_COUNTER_RELOAD_ADDRS.iter().enumerate() {
+                        if addr == base {
+                            let mut bytes = self.reload[i].to_le_bytes();
+                            bytes[0] = data;
+                            self.reload[i] = u16::from_le_bytes(bytes);
+                            return;
+                        }
+                        if addr == base + 1 {
+                            let mut bytes = self.reload[i].to_le_bytes();
+                            bytes[1] = data;
+                            self.reload[i] = u16::from_le_bytes(bytes);
+                            return;
+                        }
                     }
                 }
 
@@ -127,6 +135,44 @@ impl GBAMemory {
 
         self.internal.io_registers[index] |= bytes[0];
         self.internal.io_registers[index + 1] |= bytes[1];
+        self.registers.if_ = self.peek_io16(IF_ADDR).into();
+    }
+
+    fn sync_io_registers(&mut self, addr: u32, bytes: u32) {
+        if is_imc(addr) {
+            self.sync_imc_register();
+            return;
+        }
+
+        if !(0x04000000..=0x040003FF).contains(&addr) {
+            return;
+        }
+
+        let end = addr + bytes;
+        let mut current = align16(addr);
+
+        while current < end {
+            self.sync_io_register(current);
+            current += 2;
+        }
+    }
+
+    fn sync_io_register(&mut self, addr: u32) {
+        match addr {
+            PPU_ADDR_START..=PPU_ADDR_END => self.sync_ppu_registers(addr),
+
+            DMA_ADDR_START..=DMA_ADDR_END => self.sync_dma_registers(addr),
+
+            TIMERCNT_ADDR_START..=TIMERCNT_ADDR_END => self.sync_timer_registers(addr),
+
+            INPUT_ADDR_START..=INPUT_ADDR_END => self.sync_input_registers(addr),
+
+            WAITCNT_ADDR_START..=WAITCNT_ADDR_END => self.sync_waitcnt_register(),
+
+            INTERRUPT_ADDR_START..=INTERRUPT_ADDR_END => self.sync_interrupt_registers(addr),
+
+            _ => {}
+        }
     }
 }
 
@@ -234,12 +280,7 @@ impl GBAMemory {
         match addr {
             0x00000000..=0x04FFFFFF => {
                 self.write8_internal(addr, data);
-                if touches_addr(WAITCNT_ADDR, addr, 1) {
-                    tracing::debug!(target: targets::MEMORY, "WAITCNT updated");
-                    self.update_waitcnt_cache();
-                } else if is_imc(addr) {
-                    self.update_imc_cache();
-                }
+                self.sync_io_registers(addr, 1);
             }
 
             0x05000000..=0x07FFFFFF => {
@@ -272,12 +313,7 @@ impl GBAMemory {
         match addr {
             0x00000000..=0x04FFFFFF => {
                 self.write16_internal(addr, data);
-                if touches_addr(WAITCNT_ADDR, addr, 2) {
-                    tracing::debug!(target: targets::MEMORY, "WAITCNT updated");
-                    self.update_waitcnt_cache();
-                } else if is_imc(addr) {
-                    self.update_imc_cache();
-                }
+                self.sync_io_registers(addr, 2);
             }
 
             0x05000000..=0x07FFFFFF => {
@@ -310,12 +346,7 @@ impl GBAMemory {
         match addr {
             0x00000000..=0x04FFFFFF => {
                 self.write32_internal(addr, data);
-                if touches_addr(WAITCNT_ADDR, addr, 4) {
-                    tracing::debug!(target: targets::MEMORY, "WAITCNT updated");
-                    self.update_waitcnt_cache();
-                } else if is_imc(addr) {
-                    self.update_imc_cache();
-                }
+                self.sync_io_registers(addr, 4);
             }
 
             0x05000000..=0x07FFFFFF => {

@@ -1,7 +1,10 @@
-use crate::register;
+use crate::{memory::GBAMemory, register};
 
 // 0 - pressed
 // 1 - released
+
+pub const INPUT_ADDR_START: u32 = 0x0400_0130;
+pub const INPUT_ADDR_END: u32 = 0x0400_0133;
 
 pub const KEYINPUT_ADDR: u32 = 0x0400_0130;
 register!(
@@ -36,6 +39,18 @@ register!(
         irq_condiiton: bool => (15, 1)
     }
 );
+
+impl GBAMemory {
+    pub fn sync_input_registers(&mut self, addr: u32) {
+        match addr {
+            KEYINPUT_ADDR => self.registers.keyinput = self.peek_io16(KEYINPUT_ADDR).into(),
+
+            KEYCNT_ADDR => self.registers.keycnt = self.peek_io16(KEYCNT_ADDR).into(),
+
+            _ => {}
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

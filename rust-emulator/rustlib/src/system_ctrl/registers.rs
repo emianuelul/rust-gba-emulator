@@ -1,6 +1,9 @@
 use crate::memory::GBAMemory;
 use crate::register;
 
+pub const WAITCNT_ADDR_START: u32 = 0x0400_0204;
+pub const WAITCNT_ADDR_END: u32 = 0x0400_0207;
+
 pub const WAITCNT_ADDR: u32 = 0x04000204;
 const WAITCNT_SRAM_WAIT: (usize, usize) = (0, 2);
 const WAITCNT_WS0_FIRST: (usize, usize) = (2, 2);
@@ -44,9 +47,18 @@ register! {
 const N_WAIT_TIMES: [u32; 4] = [4, 3, 2, 8];
 
 impl GBAMemory {
+    pub fn sync_waitcnt_register(&mut self) {
+        self.registers.waitcnt = self.peek_io32(WAITCNT_ADDR).into();
+        self.update_waitcnt_cache();
+    }
+
+    pub fn sync_imc_register(&mut self) {
+        self.registers.imc = self.peek32(IMC_ADDR).into();
+        self.update_imc_cache();
+    }
+
     pub fn update_imc_cache(&mut self) {
-        let raw = self.read32(IMC_ADDR).0;
-        let imc: RegImc = raw.into();
+        let imc = self.registers.imc;
 
         if imc.waitcnt_ewram == 15 {
             tracing::error!("EWRAM Wait = LOCKUP");
@@ -60,8 +72,7 @@ impl GBAMemory {
     }
 
     pub fn update_waitcnt_cache(&mut self) {
-        let raw = self.read32(WAITCNT_ADDR).0;
-        let waitcnt: RegWaitcnt = raw.into();
+        let waitcnt = self.registers.waitcnt;
 
         let n0 = N_WAIT_TIMES[waitcnt.ws0_first as usize];
         let s0 = if waitcnt.ws0_second {

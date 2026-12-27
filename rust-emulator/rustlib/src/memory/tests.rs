@@ -560,11 +560,14 @@ mod bus {
     fn io_unused_bits_are_masked_on_write() {
         let mut m = mem();
 
+        m.write16(0x0400_0000, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_0000), 0xFFF7);
+
         m.write16(0x0400_0004, 0xFFFF);
-        assert_eq!(m.peek16(0x0400_0004), 0xFF3F);
+        assert_eq!(m.peek16(0x0400_0004), 0xFFF8);
 
         m.write16(0x0400_0006, 0xFFFF);
-        assert_eq!(m.peek16(0x0400_0006), 0x00FF);
+        assert_eq!(m.peek16(0x0400_0006), 0x0000);
 
         m.write16(0x0400_0008, 0xFFFF);
         assert_eq!(m.peek16(0x0400_0008), 0xDFFF);
@@ -577,13 +580,29 @@ mod bus {
 
         for offset in (0x010u32..=0x01E).step_by(2) {
             m.write16(IO + offset, 0xFFFF);
-            assert_eq!(m.peek16(IO + offset), 0x01FF);
+            assert_eq!(m.peek_io16(IO + offset), 0x01FF);
         }
 
         for &addr in &[0x0400_0028u32, 0x0400_002C, 0x0400_0038, 0x0400_003C] {
             m.write32(addr, 0xFFFF_FFFF);
-            assert_eq!(m.peek32(addr), 0x0FFF_FFFF);
+            assert_eq!(m.peek_io32(addr), 0x0FFF_FFFF);
         }
+
+        for &addr in &[0x0400_00B0u32, 0x0400_00B4, 0x0400_00C0, 0x0400_00CC] {
+            m.write32(addr, 0xFFFF_FFFF);
+            assert_eq!(m.peek_io32(addr), 0x07FF_FFFF);
+        }
+        for &addr in &[0x0400_00BCu32, 0x0400_00C8, 0x0400_00D4, 0x0400_00D8] {
+            m.write32(addr, 0xFFFF_FFFF);
+            assert_eq!(m.peek_io32(addr), 0x0FFF_FFFF);
+        }
+
+        for &addr in &[0x0400_00B8u32, 0x0400_00C4, 0x0400_00D0] {
+            m.write16(addr, 0xFFFF);
+            assert_eq!(m.peek_io16(addr), 0x3FFF);
+        }
+        m.write16(0x0400_00DC, 0xFFFF);
+        assert_eq!(m.peek_io16(0x0400_00DC), 0xFFFF);
 
         for &addr in &[0x0400_00BAu32, 0x0400_00C6, 0x0400_00D2] {
             m.write16(addr, 0xFFFF);
@@ -598,7 +617,7 @@ mod bus {
         }
 
         m.write16(0x0400_0130, 0xFFFF);
-        assert_eq!(m.peek16(0x0400_0130), 0x03FF);
+        assert_eq!(m.peek16(0x0400_0130), 0x0000);
         m.write16(0x0400_0132, 0xFFFF);
         assert_eq!(m.peek16(0x0400_0132), 0xC3FF);
 
@@ -608,8 +627,165 @@ mod bus {
         m.write16(0x0400_0202, 0xFFFF);
         assert_eq!(m.peek16(0x0400_0202), 0x0000);
         m.write16(0x0400_0204, 0xFFFF);
-        assert_eq!(m.peek16(0x0400_0204), 0xDFFF);
+        assert_eq!(m.peek16(0x0400_0204), 0x5FFF);
+        m.write16(0x0400_0206, 0xFFFF);
+        assert_eq!(m.peek16(0x0400_0206), 0x0000);
         m.write32(0x0400_0208, 0xFFFF_FFFF);
         assert_eq!(m.peek32(0x0400_0208), 0x0000_0001);
+    }
+
+    #[test]
+    fn write_only_io_reads_open_bus() {
+        let mut m = mem();
+        m.set_fetched_opcode(0xDEAD_DEAD);
+
+        for offset in (0x010u32..=0x03E).step_by(2) {
+            m.write16(IO + offset, 0xFFFF);
+            assert_eq!(m.peek16(IO + offset), 0xDEAD);
+        }
+
+        for base in [0x0400_00B0u32, 0x0400_00BC, 0x0400_00C8, 0x0400_00D4] {
+            m.write32(base, 0xFFFF_FFFF);
+            m.write32(base + 4, 0xFFFF_FFFF);
+            m.write16(base + 8, 0xFFFF);
+            assert_eq!(m.peek32(base), 0xDEAD_DEAD);
+            assert_eq!(m.peek32(base + 4), 0xDEAD_DEAD);
+            assert_eq!(m.peek16(base + 8), 0x0000);
+            assert_ne!(m.peek_io32(base), 0xDEAD_DEAD);
+        }
+
+        assert_eq!(m.peek16(0x0400_0206), 0xDEAD);
+        assert_eq!(m.peek16(0x0400_020A), 0xDEAD);
+    }
+
+    #[test]
+    fn hardware_publishers_bypass_write_masks() {
+        use crate::input::registers::{RegKeyinput, KEYINPUT_ADDR};
+        use crate::ppu::registers::{RegDispstat, RegVcount, DISPSTAT_ADDR, VCOUNT_ADDR};
+
+        let mut m = mem();
+
+        m.publish_dispstat(RegDispstat {
+            vblank_flag: true,
+            hblank_flag: true,
+            ..Default::default()
+        });
+        assert_eq!(m.peek16(DISPSTAT_ADDR) & 0b11, 0b11);
+        assert!(m.registers.dispstat.vblank_flag);
+
+        m.publish_vcount(RegVcount { current_scanline: 150 });
+        assert_eq!(m.peek16(VCOUNT_ADDR), 150);
+        assert_eq!(m.registers.vcount.current_scanline, 150);
+
+        m.publish_keyinput(RegKeyinput {
+            a_btn: true,
+            ..Default::default()
+        });
+        assert_eq!(m.peek16(KEYINPUT_ADDR), 1);
+        assert!(m.registers.keyinput.a_btn);
+    }
+}
+
+#[cfg(test)]
+mod register_cache {
+    use crate::dma::registers::DMAX_ADDRS;
+    use crate::input::registers::KEYCNT_ADDR;
+    use crate::interrupt::registers::{IE_ADDR, IF_ADDR, IME_ADDR};
+    use crate::memory::GBAMemory;
+    use crate::ppu::registers::{BGXCNT_ADDR, DISPCNT_ADDR, DISPSTAT_ADDR};
+    use crate::system_ctrl::registers::{IMC_ADDR, WAITCNT_ADDR};
+    use crate::timers::registers::TIMERXCNT_COUNTER_RELOAD_ADDRS;
+
+    fn mem() -> GBAMemory {
+        GBAMemory::new(vec![0u8; 0x400])
+    }
+
+    #[test]
+    fn byte_write_updates_whole_register() {
+        let mut m = mem();
+        m.write8(DISPCNT_ADDR, 0x03);
+        m.write8(DISPCNT_ADDR + 1, 0x04);
+        assert_eq!(m.registers.dispcnt.bg_mode, 3);
+        assert!(m.registers.dispcnt.disp_bg2);
+
+        m.write8(0x0400_00DF, 0x80);
+        assert!(m.registers.dma[3].enable);
+
+        m.write8(0x0400_010F, 0x00);
+        m.write8(0x0400_010E, 0x80);
+        assert!(m.registers.timer[3].enabled);
+    }
+
+    #[test]
+    fn word_write_updates_both_halves() {
+        let mut m = mem();
+        m.write32(BGXCNT_ADDR, 0x0002_0001);
+        assert_eq!(m.registers.bgcnt[0].bg_priority, 1);
+        assert_eq!(m.registers.bgcnt[1].bg_priority, 2);
+
+        m.raise_if_interrupt(0b11);
+        m.write32(IE_ADDR, 0x0001_0003);
+        assert_eq!(u16::from(m.registers.ie), 0b11);
+        assert_eq!(u16::from(m.registers.if_), 0b10);
+    }
+
+    #[test]
+    fn if_cache_tracks_raise_and_ack() {
+        let mut m = mem();
+        m.raise_if_interrupt(1 << 3);
+        assert!(m.registers.if_.timer0);
+        m.write16(IF_ADDR, 1 << 3);
+        assert!(!m.registers.if_.timer0);
+    }
+
+    #[test]
+    fn ime_cache_tracks_writes() {
+        let mut m = mem();
+        m.write16(IME_ADDR, 1);
+        assert!(m.registers.ime.enable);
+        m.write32(IME_ADDR, 0);
+        assert!(!m.registers.ime.enable);
+    }
+
+    #[test]
+    fn timer_reload_write_does_not_touch_cached_counter() {
+        let mut m = mem();
+        m.publish_timer_counter(1, 0x1234);
+        assert_eq!(m.registers.timer[1].counter_reload, 0x1234);
+
+        m.write32(TIMERXCNT_COUNTER_RELOAD_ADDRS[1], 0x00C0_FFFF);
+        assert_eq!(m.get_timer_reload(1), 0xFFFF);
+        assert_eq!(m.registers.timer[1].counter_reload, 0x1234);
+        assert!(m.registers.timer[1].enabled);
+        assert!(m.registers.timer[1].irq);
+    }
+
+    #[test]
+    fn write_masks_apply_before_caching() {
+        let mut m = mem();
+        m.write16(DISPSTAT_ADDR, 0xFFFF);
+        assert_eq!(u16::from(m.registers.dispstat), m.peek16(DISPSTAT_ADDR) & 0xFF3F);
+
+        m.write32(DMAX_ADDRS[0], 0xFFFF_FFFF);
+        assert!(!m.registers.dma[0].gp_drq);
+        assert_eq!(m.registers.dma[0].word_count, 0x3FFF);
+    }
+
+    #[test]
+    fn dma_addresses_are_cached_masked() {
+        let mut m = mem();
+        m.write32(0x0400_00B0, 0xFFFF_FFFF);
+        m.write32(0x0400_00D8, 0xFFFF_FFFF);
+        assert_eq!(m.registers.dma_sad[0], 0x07FF_FFFF);
+        assert_eq!(m.registers.dma_dad[3], 0x0FFF_FFFF);
+    }
+
+    #[test]
+    fn input_and_sysctrl_cached() {
+        let mut m = mem();
+        m.write16(KEYCNT_ADDR, 0x0001);
+        assert!(m.registers.keycnt.a_btn);
+        assert_eq!(u32::from(m.registers.waitcnt), m.peek32(WAITCNT_ADDR) & 0xDFFF);
+        assert_eq!(u32::from(m.registers.imc), m.peek32(IMC_ADDR) & 0x0F00_0029);
     }
 }

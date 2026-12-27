@@ -1,6 +1,7 @@
-use core::panic;
-
 use crate::{memory::GBAMemory, register};
+
+pub const PPU_ADDR_START: u32 = 0x0400_0000;
+pub const PPU_ADDR_END: u32 = 0x0400_003F;
 
 pub const DISPCNT_ADDR: u32 = 0x04000000;
 const DISPCNT_BG_MODE: (usize, usize) = (0, 3);
@@ -93,15 +94,6 @@ register!(
     }
 );
 
-pub fn get_bgxcnt(memory: &GBAMemory, which: u8) -> RegBgxcnt {
-    if which > 3 {
-        panic!("Invalid BGXCNT: {}", which);
-    }
-    let addr = BGXCNT_ADDR + (2 * which as u32);
-
-    memory.read16(addr).0.into()
-}
-
 pub const BGXHOFS_ADDR: u32 = 0x04000010;
 pub const BGXVOFS_ADDR: u32 = 0x04000012;
 const BGXOFS_OFFSET: (usize, usize) = (0, 9);
@@ -110,24 +102,6 @@ register!(
         offset: u16 => BGXOFS_OFFSET,
     }
 );
-
-pub fn get_bgxhofs(memory: &GBAMemory, which: u8) -> RegBgxofs {
-    if which > 3 {
-        panic!("Invalid BGXHOFS: {}", which);
-    }
-    let addr = BGXHOFS_ADDR + (4 * which as u32);
-
-    memory.read16(addr).0.into()
-}
-
-pub fn get_bgxvofs(memory: &GBAMemory, which: u8) -> RegBgxofs {
-    if which > 3 {
-        panic!("Invalid BGXVOFS: {}", which);
-    }
-    let addr = BGXVOFS_ADDR + (4 * which as u32);
-
-    memory.read16(addr).0.into()
-}
 
 const BGMAP_TILEDATA_TILENUMBER: (usize, usize) = (0, 9);
 const BGMAP_TILEDATA_HFLIP: (usize, usize) = (10, 1);
@@ -142,41 +116,65 @@ register!(
     }
 );
 
-const BG2X_ADDR: u32 = 0x0400_0028;
-const BG2Y_ADDR: u32 = 0x0400_002C;
+pub const BG2X_ADDR: u32 = 0x0400_0028;
+pub const BG2Y_ADDR: u32 = 0x0400_002C;
 
-const BG3X_ADDR: u32 = 0x0400_0038;
-const BG3Y_ADDR: u32 = 0x0400_003C;
+pub const BG3X_ADDR: u32 = 0x0400_0038;
+pub const BG3Y_ADDR: u32 = 0x0400_003C;
 
-pub fn get_bgx(memory: &GBAMemory, which: u8) -> i32 {
-    match which {
-        2 => ((memory.read32(BG2X_ADDR).0 as i32) << 4) >> 4,
-        3 => ((memory.read32(BG3X_ADDR).0 as i32) << 4) >> 4,
-        _ => {
-            panic!("INVALID BGX INDEX {which}")
-        }
-    }
-}
+pub const BG2PX_ADDR: u32 = 0x0400_0020;
+pub const BG3PX_ADDR: u32 = 0x0400_0030;
 
-pub fn get_bgy(memory: &GBAMemory, which: u8) -> i32 {
-    match which {
-        2 => ((memory.read32(BG2Y_ADDR).0 as i32) << 4) >> 4,
-        3 => ((memory.read32(BG3Y_ADDR).0 as i32) << 4) >> 4,
-        _ => {
-            panic!("INVALID BGY INDEX {which}")
-        }
-    }
-}
+impl GBAMemory {
+    pub fn sync_ppu_registers(&mut self, addr: u32) {
+        match addr {
+            DISPCNT_ADDR => self.registers.dispcnt = self.peek_io16(DISPCNT_ADDR).into(),
 
-const BG2PX_ADDR: u32 = 0x0400_0020;
-const BG3PX_ADDR: u32 = 0x0400_0030;
+            DISPSTAT_ADDR => self.registers.dispstat = self.peek_io16(DISPSTAT_ADDR).into(),
 
-pub fn get_bgpx(memory: &GBAMemory, which_bg: u8, which_par: u8) -> i16 {
-    match which_bg {
-        2 => memory.read16(BG2PX_ADDR + (which_par as u32 - 1) * 2).0 as i16,
-        3 => memory.read16(BG3PX_ADDR + (which_par as u32 - 1) * 2).0 as i16,
-        _ => {
-            panic!("INVALID BGXP {which_bg}")
+            VCOUNT_ADDR => self.registers.vcount = self.peek_io16(VCOUNT_ADDR).into(),
+
+            0x0400_0008..=0x0400_000F => {
+                let which = ((addr - BGXCNT_ADDR) / 2) as usize;
+                self.registers.bgcnt[which] = self.peek_io16(addr).into();
+            }
+
+            0x0400_0010..=0x0400_001F => {
+                let which = ((addr - BGXHOFS_ADDR) / 4) as usize;
+                if addr == BGXVOFS_ADDR + 4 * which as u32 {
+                    self.registers.bgvofs[which] = self.peek_io16(addr).into();
+                } else {
+                    self.registers.bghofs[which] = self.peek_io16(addr).into();
+                }
+            }
+
+            0x0400_0020..=0x0400_0027 => {
+                let which = ((addr - BG2PX_ADDR) / 2) as usize;
+                self.registers.bgp[0][which] = self.peek_io16(addr) as i16;
+            }
+
+            0x0400_0030..=0x0400_0037 => {
+                let which = ((addr - BG3PX_ADDR) / 2) as usize;
+                self.registers.bgp[1][which] = self.peek_io16(addr) as i16;
+            }
+
+            0x0400_0028..=0x0400_002B => {
+                self.registers.bgx[0] = ((self.peek_io32(BG2X_ADDR) as i32) << 4) >> 4
+            }
+
+            0x0400_002C..=0x0400_002F => {
+                self.registers.bgy[0] = ((self.peek_io32(BG2Y_ADDR) as i32) << 4) >> 4
+            }
+
+            0x0400_0038..=0x0400_003B => {
+                self.registers.bgx[1] = ((self.peek_io32(BG3X_ADDR) as i32) << 4) >> 4
+            }
+
+            0x0400_003C..=0x0400_003F => {
+                self.registers.bgy[1] = ((self.peek_io32(BG3Y_ADDR) as i32) << 4) >> 4
+            }
+
+            _ => {}
         }
     }
 }
@@ -294,47 +292,44 @@ mod tests {
         assert_eq!(r.offset, 0x1FF, "only low 9 bits are the scroll offset");
     }
 
-    // get_bgxcnt reads the per-layer control register at 0x4000008 + 2*which.
     #[test]
-    fn get_bgxcnt_reads_correct_address() {
+    fn bgcnt_cache_reads_correct_address() {
         let mut mem = GBAMemory::new(vec![0u8; 0x200]);
-        // Use only bits that map to a field (bits 4-5 of BGxCNT are unmapped).
-        mem.write16(BGXCNT_ADDR + 4, 0x1204); // BG2CNT
-        let c = get_bgxcnt(&mem, 2);
-        let back: u16 = c.into();
+        mem.write16(BGXCNT_ADDR + 4, 0x1204);
+        let back: u16 = mem.registers.bgcnt[2].into();
         assert_eq!(back, 0x1204);
     }
 
-    // get_bgxcnt panics for an out-of-range layer index (internal invariant).
     #[test]
-    #[should_panic]
-    fn get_bgxcnt_panics_on_bad_index() {
-        let mem = GBAMemory::new(vec![0u8; 0x200]);
-        let _ = get_bgxcnt(&mem, 4);
+    fn bgofs_cache_reads_correct_address() {
+        let mut mem = GBAMemory::new(vec![0u8; 0x200]);
+        mem.write16(BGXHOFS_ADDR + 4, 0x0123);
+        mem.write16(BGXVOFS_ADDR + 12, 0x0045);
+        assert_eq!(mem.registers.bghofs[1].offset, 0x0123);
+        assert_eq!(mem.registers.bgvofs[3].offset, 0x0045);
     }
 
-    // get_bgx/get_bgy sign-extend the 28-bit affine reference point (bits 0-27,
-    // bit 27 is the sign) per GBATEK. 0x0800_0000 has bit 27 set => negative.
     #[test]
-    fn get_bgx_sign_extends_28_bits() {
+    fn bgx_cache_sign_extends_28_bits() {
         let mut mem = GBAMemory::new(vec![0u8; 0x200]);
-        // BG2X at 0x4000028.
-        mem.write32(0x0400_0028, 0x0800_0000);
-        let x = get_bgx(&mem, 2);
+        mem.write32(BG2X_ADDR, 0x0800_0000);
+        let x = mem.registers.bgx[0];
         assert_eq!(x, (0x0800_0000u32 as i32) << 4 >> 4);
-        assert!(x < 0, "bit 27 set sign-extends to a negative value");
+        assert!(x < 0);
 
-        // A small positive value stays positive.
-        mem.write32(0x0400_0028, 0x0000_1234);
-        assert_eq!(get_bgx(&mem, 2), 0x1234);
+        mem.write32(BG2X_ADDR, 0x0000_1234);
+        assert_eq!(mem.registers.bgx[0], 0x1234);
+
+        mem.write16(BG3Y_ADDR + 2, 0x0800);
+        assert!(mem.registers.bgy[1] < 0);
     }
 
-    // get_bgpx reads the signed 16-bit affine parameters (pa=1..pd=4).
     #[test]
-    fn get_bgpx_reads_signed_params() {
+    fn bgp_cache_reads_signed_params() {
         let mut mem = GBAMemory::new(vec![0u8; 0x200]);
-        // BG2PA at 0x4000020.
-        mem.write16(0x0400_0020, 0xFF00); // -256 in 8.8 fixed point
-        assert_eq!(get_bgpx(&mem, 2, 1), -256i16);
+        mem.write16(BG2PX_ADDR, 0xFF00);
+        mem.write16(BG3PX_ADDR + 6, 0x0100);
+        assert_eq!(mem.registers.bgp[0][0], -256i16);
+        assert_eq!(mem.registers.bgp[1][3], 0x0100);
     }
 }

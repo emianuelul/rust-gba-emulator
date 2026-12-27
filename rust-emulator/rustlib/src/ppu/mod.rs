@@ -13,10 +13,7 @@ use crate::util::constants::{
     HDRAW_CYCLES, HDRAW_PIXELS, KB, SCANLINE_CYCLES, VBLANK_LINES, VDRAW_LINES, VRAM_START,
 };
 
-use crate::ppu::registers::{
-    get_bgxcnt, get_bgxhofs, get_bgxvofs, RegDispcnt, RegDispstat, RegVcount, DISPCNT_ADDR,
-    DISPSTAT_ADDR, VCOUNT_ADDR,
-};
+use crate::ppu::registers::{RegDispcnt, RegDispstat, RegVcount};
 
 use crate::interrupt::registers::IfInterrupts::{Hblank, Vblank, Vcountermatch};
 use crate::memory::GBAMemory;
@@ -87,10 +84,10 @@ fn init_layers(memory: &GBAMemory, active_layers: Vec<u8>, bg_mode: u8) -> Vec<B
     let mut result: Vec<BGLayer> = Vec::new();
 
     for active_layer in active_layers {
-        let cnt = get_bgxcnt(memory, active_layer);
+        let cnt = memory.registers.bgcnt[active_layer as usize];
         let xy = (
-            get_bgxhofs(memory, active_layer).offset,
-            get_bgxvofs(memory, active_layer).offset,
+            memory.registers.bghofs[active_layer as usize].offset,
+            memory.registers.bgvofs[active_layer as usize].offset,
         );
         let sc_addr = VRAM_START + cnt.screen_base_block as u32 * 2 * KB;
         let (width, height) = match cnt.screen_size {
@@ -122,7 +119,7 @@ fn init_layers(memory: &GBAMemory, active_layers: Vec<u8>, bg_mode: u8) -> Vec<B
 
 impl Ppu {
     fn draw_scanline(&mut self, memory: &mut GBAMemory, screen_y: u8) {
-        let dispcnt: RegDispcnt = memory.peek16(DISPCNT_ADDR).into();
+        let dispcnt: RegDispcnt = memory.registers.dispcnt;
         let scanline: Vec<u32> = match dispcnt.bg_mode {
             // tile modes
             0..=2 => {
@@ -204,8 +201,8 @@ impl Ppu {
         self.hblank = false;
         self.vblank = false;
 
-        let mut dispstat: RegDispstat = memory.peek16(DISPSTAT_ADDR).into();
-        let mut vcount: RegVcount = memory.peek16(VCOUNT_ADDR).into();
+        let mut dispstat: RegDispstat = memory.registers.dispstat;
+        let mut vcount: RegVcount = memory.registers.vcount;
 
         while (self.cycles >= HDRAW_CYCLES as usize && !dispstat.hblank_flag)
             || self.cycles >= SCANLINE_CYCLES as usize
@@ -247,11 +244,11 @@ impl Ppu {
                 }
                 dispstat.vcounter_flag = matched;
 
-                memory.write16(VCOUNT_ADDR, vcount.into());
+                memory.publish_vcount(vcount);
             }
         }
 
-        memory.write16(DISPSTAT_ADDR, dispstat.into());
+        memory.publish_dispstat(dispstat);
         frame_ready
     }
 }

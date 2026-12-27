@@ -1,3 +1,4 @@
+use super::io_masks::{io_open_bus_mask, io_read_mask};
 use super::GBAMemory;
 use crate::util::logging::targets;
 use crate::util::utility_fns::{align16, align32, is_imc};
@@ -66,7 +67,8 @@ impl GBAMemory {
                 let index = (addr - 0x04000000) as usize;
                 match self.internal.io_registers.get(index) {
                     Some(&value) => {
-                        data = value;
+                        let bus = (self.fetched_opcode.get() >> ((addr & 3) * 8)) as u8;
+                        data = (value & io_read_mask(index)) | (bus & io_open_bus_mask(index));
                     }
                     None => {
                         error!(target: targets::MEMORY, "Couldn't read addr {:#x?} from I/O Registers", addr)

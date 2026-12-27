@@ -22,6 +22,9 @@ pub const DMAX_ADDRS: [u32; 4] = [
     0x0400_00DCu32,
 ];
 
+pub const DMA_ADDR_START: u32 = 0x0400_00B0;
+pub const DMA_ADDR_END: u32 = 0x0400_00DF;
+
 register!(
     RegDmaCnt: u32 {
         word_count: u16 => DMACNT_WORD_COUNT,
@@ -36,16 +39,29 @@ register!(
     }
 );
 
-pub fn get_dma_sad(memory: &GBAMemory, which: usize) -> u32 {
-    let data = memory.peek32(DMAX_SAD + 12 * which as u32);
-    let mask = if which == 0 { 5 } else { 4 };
+impl GBAMemory {
+    pub fn sync_dma_registers(&mut self, addr: u32) {
+        let offset = addr - DMAX_SAD;
+        let which = (offset / 12) as usize;
 
-    (data << mask) >> mask
-}
+        match offset % 12 {
+            0 | 2 => {
+                let data = self.peek_io32(DMAX_SAD + 12 * which as u32);
+                let mask = if which == 0 { 5 } else { 4 };
 
-pub fn get_dma_dad(memory: &GBAMemory, which: usize) -> u32 {
-    let data = memory.peek32(DMAX_DAD + 12 * which as u32);
-    let mask = if which == 3 { 4 } else { 5 };
+                self.registers.dma_sad[which] = (data << mask) >> mask;
+            }
 
-    (data << mask) >> mask
+            4 | 6 => {
+                let data = self.peek_io32(DMAX_DAD + 12 * which as u32);
+                let mask = if which == 3 { 4 } else { 5 };
+
+                self.registers.dma_dad[which] = (data << mask) >> mask;
+            }
+
+            _ => {
+                self.registers.dma[which] = self.peek_io32(DMAX_ADDRS[which]).into();
+            }
+        }
+    }
 }

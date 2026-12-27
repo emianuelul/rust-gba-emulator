@@ -11,12 +11,16 @@ lto = false
 [profile.release]
 opt-level = 3
 codegen-units = 1
-debug = false
 lto = "fat"
 strip = true
+debug = false
 
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = ["-O", "--enable-bulk-memory"]
+
+[package.metadata.wasm-pack.profile.profiling]
+wasm-opt = false
+# wasm-opt = ['-O', '-g', '--enable-bulk-memory', '--enable-bulk-memory-opt', '--enable-nontrapping-float-to-int']
 
 [package]
 name = "gba-core"

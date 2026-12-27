@@ -1,5 +1,5 @@
 use crate::{
-    dma::registers::{get_dma_dad, RegDmaCnt, DMAX_ADDRS},
+    dma::registers::{RegDmaCnt, DMAX_ADDRS},
     interrupt::{raise_interrupt, registers::IfInterrupts},
     memory::GBAMemory,
 };
@@ -121,14 +121,14 @@ impl GBADma {
         if self.ctrl.repeat && self.ctrl.start_timing != 0 {
             self.working_count = self.get_working_count();
             if self.ctrl.dad_ctrl == 3 {
-                self.dad = get_dma_dad(memory, self.index);
+                self.dad = memory.registers.dma_dad[self.index];
             }
             self.triggered = false;
         } else {
             self.triggered = false;
             self.was_enabled = false;
 
-            let mut current_ctrl: RegDmaCnt = memory.peek32(DMAX_ADDRS[self.index]).into();
+            let mut current_ctrl: RegDmaCnt = memory.registers.dma[self.index];
             current_ctrl.enable = false;
 
             memory.write32(DMAX_ADDRS[self.index], current_ctrl.into());

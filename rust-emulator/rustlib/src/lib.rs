@@ -12,8 +12,8 @@ mod util;
 
 use crate::cpu::Cpu;
 use crate::dma::GBADma;
-use crate::dma::registers::{DMAX_ADDRS, RegDmaCnt, get_dma_dad, get_dma_sad};
-use crate::input::registers::{KEYCNT_ADDR, KEYINPUT_ADDR, RegKeycnt, RegKeyinput};
+use crate::dma::registers::RegDmaCnt;
+use crate::input::registers::{KEYCNT_ADDR, RegKeycnt, RegKeyinput};
 use crate::memory::GBAMemory;
 use crate::ppu::Ppu;
 use crate::timers::GBATimer;
@@ -109,8 +109,8 @@ impl GBAEngine {
     }
 
     pub fn update_key(&mut self, key: u8, released: bool) {
-        let mut keycnt: RegKeycnt = self.memory.read16(KEYCNT_ADDR).0.into();
-        let mut keyinput: RegKeyinput = self.memory.read16(KEYINPUT_ADDR).0.into();
+        let mut keycnt: RegKeycnt = self.memory.registers.keycnt;
+        let mut keyinput: RegKeyinput = self.memory.registers.keyinput;
 
         match key {
             0 => {
@@ -159,21 +159,21 @@ impl GBAEngine {
         }
 
         self.memory.write16(KEYCNT_ADDR, keycnt.into());
-        self.memory.write16(KEYINPUT_ADDR, keyinput.into());
+        self.memory.publish_keyinput(keyinput);
     }
 }
 
 impl GBAEngine {
     fn trigger_dma_imm_or_special(&mut self) {
         for dma in self.dma.iter_mut() {
-            let dma_cnt: RegDmaCnt = self.memory.peek32(DMAX_ADDRS[dma.index]).into();
+            let dma_cnt: RegDmaCnt = self.memory.registers.dma[dma.index];
 
             if dma_cnt.enable && !dma.was_enabled {
                 dma.was_enabled = true;
 
                 dma.ctrl = dma_cnt;
-                dma.sad = get_dma_sad(&self.memory, dma.index);
-                dma.dad = get_dma_dad(&self.memory, dma.index);
+                dma.sad = self.memory.registers.dma_sad[dma.index];
+                dma.dad = self.memory.registers.dma_dad[dma.index];
 
                 dma.working_count = dma.get_working_count();
 
@@ -209,8 +209,8 @@ impl GBAEngine {
     }
 }
 fn init_keyinput(memory: &mut GBAMemory) {
-    let mut keycnt: RegKeycnt = memory.read16(KEYCNT_ADDR).0.into();
-    let mut keyinput: RegKeyinput = memory.read16(KEYINPUT_ADDR).0.into();
+    let mut keycnt: RegKeycnt = memory.registers.keycnt;
+    let mut keyinput: RegKeyinput = memory.registers.keyinput;
 
     keycnt.a_btn = true;
     keyinput.a_btn = true;
@@ -243,12 +243,13 @@ fn init_keyinput(memory: &mut GBAMemory) {
     keyinput.l_btn = true;
 
     memory.write16(KEYCNT_ADDR, keycnt.into());
-    memory.write16(KEYINPUT_ADDR, keyinput.into());
+    memory.publish_keyinput(keyinput);
 }
 
 #[cfg(test)]
 mod input_tests {
     use super::*;
+    use crate::input::registers::KEYINPUT_ADDR;
 
     fn engine() -> GBAEngine {
         GBAEngine::new(vec![0u8; 0x200], vec![])

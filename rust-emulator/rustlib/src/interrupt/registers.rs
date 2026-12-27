@@ -1,4 +1,7 @@
-use crate::register;
+use crate::{memory::GBAMemory, register};
+
+pub const INTERRUPT_ADDR_START: u32 = 0x0400_0200;
+pub const INTERRUPT_ADDR_END: u32 = 0x0400_020B;
 
 pub const IME_ADDR: u32 = 0x0400_0208;
 const IME_DISABLE: (usize, usize) = (0, 1); // 0 disable all
@@ -80,6 +83,20 @@ register!(
         gamepak: bool => IE_GAMEPAK
     }
 );
+
+impl GBAMemory {
+    pub fn sync_interrupt_registers(&mut self, addr: u32) {
+        match addr {
+            IE_ADDR => self.registers.ie = self.peek_io16(IE_ADDR).into(),
+
+            IF_ADDR => self.registers.if_ = self.peek_io16(IF_ADDR).into(),
+
+            0x0400_0208..=0x0400_020B => self.registers.ime = self.peek_io32(IME_ADDR).into(),
+
+            _ => {}
+        }
+    }
+}
 
 pub fn get_pending_interrupts(if_reg: RegIf) -> Vec<IfInterrupts> {
     let mut result: Vec<IfInterrupts> = Vec::new();

@@ -1,6 +1,6 @@
 use crate::{
     memory::GBAMemory,
-    ppu::registers::{RegBgxcnt, RegTileData, get_bgpx, get_bgx, get_bgy},
+    ppu::registers::{RegBgxcnt, RegTileData},
     util::constants::{HDRAW_PIXELS, KB, PRAM_START, VRAM_START},
 };
 
@@ -108,14 +108,11 @@ fn render_text_scanline(memory: &GBAMemory, layer: &mut BGLayer, screen_y: u8) {
 }
 
 fn render_affine_scanline(memory: &GBAMemory, layer: &mut BGLayer, screen_y: u8) {
-    let bg = layer.bg_index as u8;
+    let bg = layer.bg_index - 2;
 
-    let bgx = get_bgx(memory, bg);
-    let bgy = get_bgy(memory, bg);
-    let pa = get_bgpx(memory, bg, 1) as i32;
-    let pb = get_bgpx(memory, bg, 2) as i32;
-    let pc = get_bgpx(memory, bg, 3) as i32;
-    let pd = get_bgpx(memory, bg, 4) as i32;
+    let bgx = memory.registers.bgx[bg];
+    let bgy = memory.registers.bgy[bg];
+    let [pa, pb, pc, pd] = memory.registers.bgp[bg].map(|p| p as i32);
 
     let char_base = VRAM_START + layer.cnt.char_base_block as u32 * 16 * KB;
     let sc_addr = VRAM_START + layer.cnt.screen_base_block as u32 * 2 * KB;

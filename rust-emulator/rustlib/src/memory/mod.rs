@@ -4,8 +4,14 @@ mod reads;
 mod tests;
 mod writes;
 
-use crate::system_ctrl::registers::{IMC_ADDR, WAITCNT_ADDR};
-use crate::timers::registers::TIMERXCNT_COUNTER_RELOAD_ADDRS;
+use crate::dma::registers::RegDmaCnt;
+use crate::input::registers::{RegKeycnt, RegKeyinput, KEYINPUT_ADDR};
+use crate::interrupt::registers::{RegIe, RegIf, RegIme};
+use crate::ppu::registers::{
+    RegBgxcnt, RegBgxofs, RegDispcnt, RegDispstat, RegVcount, DISPSTAT_ADDR, VCOUNT_ADDR,
+};
+use crate::system_ctrl::registers::{RegImc, RegWaitcnt, IMC_ADDR, WAITCNT_ADDR};
+use crate::timers::registers::{RegTimerCnt, TIMERXCNT_COUNTER_RELOAD_ADDRS};
 use crate::util::utility_fns::is_imc;
 use std::cell::Cell;
 
@@ -46,12 +52,37 @@ pub struct Cache {
     pub ewram_wait: u32,
 }
 
+#[derive(Default)]
+pub struct Registers {
+    pub dispcnt: RegDispcnt,
+    pub dispstat: RegDispstat,
+    pub vcount: RegVcount,
+    pub bgcnt: [RegBgxcnt; 4],
+    pub bghofs: [RegBgxofs; 4],
+    pub bgvofs: [RegBgxofs; 4],
+    pub bgx: [i32; 2],
+    pub bgy: [i32; 2],
+    pub bgp: [[i16; 4]; 2],
+    pub dma: [RegDmaCnt; 4],
+    pub dma_sad: [u32; 4],
+    pub dma_dad: [u32; 4],
+    pub timer: [RegTimerCnt; 4],
+    pub keyinput: RegKeyinput,
+    pub keycnt: RegKeycnt,
+    pub ie: RegIe,
+    pub if_: RegIf,
+    pub ime: RegIme,
+    pub waitcnt: RegWaitcnt,
+    pub imc: RegImc,
+}
+
 pub struct GBAMemory {
     last_access: Cell<(u32, u8)>,
     fetched_opcode: Cell<u32>,
     internal: InternalMemory,
     display: DisplayMemory,
     external: ExternalMemory,
+    pub registers: Registers,
     pub cache: Cache,
     pub reload: [u16; 4],
 }
@@ -238,6 +269,7 @@ impl GBAMemory {
             external: ExternalMemory::new(rom_data),
             cache: Cache::new(),
             reload: [0, 0, 0, 0],
+            registers: Registers::default(),
         };
 
         // REMOVE: AFTER BIOS INIT
@@ -253,11 +285,50 @@ impl GBAMemory {
     }
 
     pub fn publish_timer_counter(&mut self, index: usize, value: u16) {
-        let addr = TIMERXCNT_COUNTER_RELOAD_ADDRS[index];
-        let offset = (addr - 0x0400_0000) as usize;
+        self.set_io16(TIMERXCNT_COUNTER_RELOAD_ADDRS[index], value);
+        self.registers.timer[index].counter_reload = value;
+    }
+
+    pub fn publish_dispstat(&mut self, dispstat: RegDispstat) {
+        self.set_io16(DISPSTAT_ADDR, dispstat.into());
+        self.registers.dispstat = dispstat;
+    }
+
+    pub fn publish_vcount(&mut self, vcount: RegVcount) {
+        self.set_io16(VCOUNT_ADDR, vcount.into());
+        self.registers.vcount = vcount;
+    }
+
+    pub fn publish_keyinput(&mut self, keyinput: RegKeyinput) {
+        self.set_io16(KEYINPUT_ADDR, keyinput.into());
+        self.registers.keyinput = keyinput;
+    }
+
+    pub fn peek_io16(&self, addr: u32) -> u16 {
+        let index = (addr - 0x0400_0000) as usize;
+
+        u16::from_le_bytes([
+            self.internal.io_registers[index],
+            self.internal.io_registers[index + 1],
+        ])
+    }
+
+    pub fn peek_io32(&self, addr: u32) -> u32 {
+        let index = (addr - 0x0400_0000) as usize;
+
+        u32::from_le_bytes([
+            self.internal.io_registers[index],
+            self.internal.io_registers[index + 1],
+            self.internal.io_registers[index + 2],
+            self.internal.io_registers[index + 3],
+        ])
+    }
+
+    fn set_io16(&mut self, addr: u32, value: u16) {
+        let index = (addr - 0x0400_0000) as usize;
         let bytes = value.to_le_bytes();
 
-        self.internal.io_registers[offset] = bytes[0];
-        self.internal.io_registers[offset + 1] = bytes[1];
+        self.internal.io_registers[index] = bytes[0];
+        self.internal.io_registers[index + 1] = bytes[1];
     }
 }

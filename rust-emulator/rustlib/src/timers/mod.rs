@@ -1,7 +1,7 @@
 use crate::{
     interrupt::{raise_interrupt, registers::IfInterrupts},
     memory::GBAMemory,
-    timers::registers::{RegTimerCnt, TIMERXCNT_COUNTER_RELOAD_ADDRS},
+    timers::registers::RegTimerCnt,
 };
 
 pub mod registers;
@@ -29,9 +29,7 @@ impl GBATimer {
 
 impl GBATimer {
     pub fn step(&mut self, memory: &mut GBAMemory, clk: u32, previous: u16) -> u16 {
-        self.cnt = memory
-            .peek32(TIMERXCNT_COUNTER_RELOAD_ADDRS[self.index])
-            .into();
+        self.cnt = memory.registers.timer[self.index];
 
         if !self.cnt.enabled {
             self.was_enabled = false;
