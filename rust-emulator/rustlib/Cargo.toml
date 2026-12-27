@@ -1,6 +1,23 @@
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[profile.dev]
+opt-level = 0
+codegen-units = 16
+incremental = true
+debug = true
+lto = false
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+debug = false
+lto = "fat"
+strip = true
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-O", "--enable-bulk-memory"]
+
 [package]
 name = "gba-core"
 version = "0.1.0"
