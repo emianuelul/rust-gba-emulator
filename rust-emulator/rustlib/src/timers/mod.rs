@@ -48,46 +48,36 @@ impl GBATimer {
             return 0;
         }
 
-        let mut overflows: u16 = 0;
-
-        if self.cnt.countup_timing && self.index != 0 {
-            let mut remaining = previous as u32;
-            while remaining > 0 {
-                let until_wrap = 0x1_0000u32 - self.counter as u32;
-                if remaining >= until_wrap {
-                    remaining -= until_wrap;
-                    self.counter = reload;
-                    overflows = overflows.wrapping_add(1);
-                } else {
-                    self.counter = (self.counter as u32 + remaining) as u16;
-                    remaining = 0;
-                }
-            }
+        let mut remaining: u32 = if self.cnt.countup_timing && self.index != 0 {
+            previous as u32
         } else {
-            let divider: u32 = match self.cnt.prescaler {
-                0 => 1,
-                1 => 64,
-                2 => 256,
-                3 => 1024,
+            let shift: u32 = match self.cnt.prescaler {
+                0 => 0,
+                1 => 6,
+                2 => 8,
+                3 => 10,
                 _ => {
                     unreachable!()
                 }
             };
 
-            let mut left_clk = clk + self.unused_cycles;
+            let total = clk + self.unused_cycles;
+            let divider = (1 << shift) - 1;
+            self.unused_cycles = total & divider; // total % divider
+            total >> shift // total / divider
+        };
 
-            while left_clk >= divider {
-                left_clk -= divider;
-                let (result, overflowed) = self.counter.overflowing_add(1);
-                if overflowed {
-                    self.counter = reload;
-                    overflows = overflows.wrapping_add(1);
-                } else {
-                    self.counter = result;
-                }
+        let mut overflows: u16 = 0;
+        while remaining > 0 {
+            let until_wrap = 0x1_0000u32 - self.counter as u32;
+            if remaining >= until_wrap {
+                remaining -= until_wrap;
+                self.counter = reload;
+                overflows = overflows.wrapping_add(1);
+            } else {
+                self.counter = (self.counter as u32 + remaining) as u16;
+                remaining = 0;
             }
-
-            self.unused_cycles = left_clk;
         }
 
         memory.publish_timer_counter(self.index, self.counter);
