@@ -119,48 +119,37 @@ impl GBAEngine {
     }
 
     pub fn update_key(&mut self, key: u8, released: bool) {
-        let mut keycnt: RegKeycnt = self.memory.registers.keycnt;
         let mut keyinput: RegKeyinput = self.memory.registers.keyinput;
 
         match key {
             0 => {
-                keycnt.a_btn = released;
                 keyinput.a_btn = released;
             }
             1 => {
-                keycnt.b_btn = released;
                 keyinput.b_btn = released;
             }
             2 => {
-                keycnt.select_btn = released;
                 keyinput.select_btn = released;
             }
             3 => {
-                keycnt.start_btn = released;
                 keyinput.start_btn = released;
             }
             4 => {
-                keycnt.right_btn = released;
                 keyinput.right_btn = released;
             }
             5 => {
-                keycnt.left_btn = released;
                 keyinput.left_btn = released;
             }
             6 => {
-                keycnt.up_btn = released;
                 keyinput.up_btn = released;
             }
             7 => {
-                keycnt.down_btn = released;
                 keyinput.down_btn = released;
             }
             8 => {
-                keycnt.r_btn = released;
                 keyinput.r_btn = released;
             }
             9 => {
-                keycnt.l_btn = released;
                 keyinput.l_btn = released;
             }
             _ => {
@@ -168,7 +157,6 @@ impl GBAEngine {
             }
         }
 
-        self.memory.write16(KEYCNT_ADDR, keycnt.into());
         self.memory.publish_keyinput(keyinput);
     }
 }

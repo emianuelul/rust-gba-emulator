@@ -26,13 +26,13 @@ pub struct Ppu {
 }
 
 pub struct GBADisplay {
-    pub screen: [u32; 240 * 160],
+    pub screen: [u32; HDRAW_PIXELS as usize * VDRAW_LINES as usize],
 }
 
 impl GBADisplay {
     pub fn new() -> Self {
         GBADisplay {
-            screen: [0; 240 * 160],
+            screen: [0; HDRAW_PIXELS as usize * VDRAW_LINES as usize],
         }
     }
 }
@@ -109,7 +109,7 @@ fn init_layers(memory: &GBAMemory, active_layers: Vec<u8>, bg_mode: u8) -> Vec<B
             sc_addr,
             width,
             height,
-            scanline: Vec::new(),
+            scanline: [None; HDRAW_PIXELS as usize],
             kind,
         });
     }
@@ -120,7 +120,7 @@ fn init_layers(memory: &GBAMemory, active_layers: Vec<u8>, bg_mode: u8) -> Vec<B
 impl Ppu {
     fn draw_scanline(&mut self, memory: &mut GBAMemory, screen_y: u8) {
         let dispcnt: RegDispcnt = memory.registers.dispcnt;
-        let scanline: Vec<u32> = match dispcnt.bg_mode {
+        let scanline: [u32; HDRAW_PIXELS as usize] = match dispcnt.bg_mode {
             // tile modes
             0..=2 => {
                 let active_layers = init_active_layers(dispcnt);
@@ -139,14 +139,12 @@ impl Ppu {
                         // 0 - text
                         // 1 - text
                         // 2 - affine
-
                         bgm1_draw_scanline(memory, screen_y, &mut layers)
                     }
 
                     2 => {
                         // 2 - affine
                         // 3 - affine
-
                         bgm2_draw_scanline(memory, screen_y, &mut layers)
                     }
 
@@ -181,15 +179,12 @@ impl Ppu {
 
             _ => {
                 tracing::error!("Invalid background mode: {}", dispcnt.bg_mode);
-                [0; HDRAW_PIXELS as usize].to_vec()
+                [0; HDRAW_PIXELS as usize]
             }
         };
 
-        for i in 0..(HDRAW_PIXELS as u32) {
-            let arr_index = (screen_y as u32 * HDRAW_PIXELS as u32 + i) as usize;
-
-            self.display.screen[arr_index] = scanline[i as usize];
-        }
+        let start = (screen_y as u32 * HDRAW_PIXELS as u32) as usize;
+        self.display.screen[start..start + HDRAW_PIXELS as usize].copy_from_slice(&scanline);
     }
 }
 

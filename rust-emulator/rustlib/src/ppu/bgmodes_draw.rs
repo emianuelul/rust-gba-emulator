@@ -25,7 +25,7 @@ pub struct BGLayer {
     pub sc_addr: u32,
     pub width: u16,
     pub height: u16,
-    pub scanline: Vec<Option<u16>>,
+    pub scanline: [Option<u16>; HDRAW_PIXELS as usize],
     pub kind: bool, // 0 - text; 1 - affine
 }
 
@@ -103,7 +103,7 @@ fn render_text_scanline(memory: &GBAMemory, layer: &mut BGLayer, screen_y: u8) {
                 Some(memory.peek16(PRAM_START + idx * 2))
             }
         };
-        layer.scanline.push(color);
+        layer.scanline[screen_x as usize] = color;
     }
 }
 
@@ -129,7 +129,7 @@ fn render_affine_scanline(memory: &GBAMemory, layer: &mut BGLayer, screen_y: u8)
     let mut row_x = bgx + pb * screen_y as i32;
     let mut row_y = bgy + pd * screen_y as i32;
 
-    for _screen_x in 0..HDRAW_PIXELS {
+    for screen_x in 0..HDRAW_PIXELS {
         let mut tex_x = row_x >> 8;
         let mut tex_y = row_y >> 8;
 
@@ -162,14 +162,14 @@ fn render_affine_scanline(memory: &GBAMemory, layer: &mut BGLayer, screen_y: u8)
             }
         };
 
-        layer.scanline.push(color);
+        layer.scanline[screen_x as usize] = color;
         row_x += pa;
         row_y += pc;
     }
 }
 
-fn get_combined_layers(layers: &mut [BGLayer]) -> Vec<Option<u32>> {
-    let mut final_scanline = vec![None; HDRAW_PIXELS as usize];
+fn get_combined_layers(layers: &mut [BGLayer]) -> [Option<u32>; HDRAW_PIXELS as usize] {
+    let mut final_scanline = [None; HDRAW_PIXELS as usize];
     layers.sort_by_key(|a| (a.cnt.bg_priority, a.bg_index));
 
     for layer in layers.iter() {
@@ -185,15 +185,22 @@ fn get_combined_layers(layers: &mut [BGLayer]) -> Vec<Option<u32>> {
     final_scanline
 }
 
-fn get_output_scanline(backdrop: u32, combined: Vec<Option<u32>>) -> Vec<u32> {
-    let mut output = vec![0u32; HDRAW_PIXELS as usize];
+fn get_output_scanline(
+    backdrop: u32,
+    combined: &[Option<u32>; HDRAW_PIXELS as usize],
+) -> [u32; HDRAW_PIXELS as usize] {
+    let mut output = [0u32; HDRAW_PIXELS as usize];
     for i in 0..HDRAW_PIXELS as usize {
         output[i] = combined[i].unwrap_or(backdrop);
     }
     output
 }
 
-pub fn bgm0_draw_scanline(memory: &GBAMemory, screen_y: u8, layers: &mut [BGLayer]) -> Vec<u32> {
+pub fn bgm0_draw_scanline(
+    memory: &GBAMemory,
+    screen_y: u8,
+    layers: &mut [BGLayer],
+) -> [u32; HDRAW_PIXELS as usize] {
     for layer in layers.iter_mut() {
         render_text_scanline(memory, layer, screen_y);
     }
@@ -201,10 +208,14 @@ pub fn bgm0_draw_scanline(memory: &GBAMemory, screen_y: u8, layers: &mut [BGLaye
     let combined_scanline = get_combined_layers(layers);
     let backdrop = convert_bgr555_rgba(memory.peek16(PRAM_START));
 
-    get_output_scanline(backdrop, combined_scanline)
+    get_output_scanline(backdrop, &combined_scanline)
 }
 
-pub fn bgm1_draw_scanline(memory: &GBAMemory, screen_y: u8, layers: &mut [BGLayer]) -> Vec<u32> {
+pub fn bgm1_draw_scanline(
+    memory: &GBAMemory,
+    screen_y: u8,
+    layers: &mut [BGLayer],
+) -> [u32; HDRAW_PIXELS as usize] {
     for layer in layers.iter_mut() {
         if layer.kind {
             render_affine_scanline(memory, layer, screen_y);
@@ -216,10 +227,14 @@ pub fn bgm1_draw_scanline(memory: &GBAMemory, screen_y: u8, layers: &mut [BGLaye
     let combined_scanline = get_combined_layers(layers);
     let backdrop = convert_bgr555_rgba(memory.peek16(PRAM_START));
 
-    get_output_scanline(backdrop, combined_scanline)
+    get_output_scanline(backdrop, &combined_scanline)
 }
 
-pub fn bgm2_draw_scanline(memory: &GBAMemory, screen_y: u8, layers: &mut [BGLayer]) -> Vec<u32> {
+pub fn bgm2_draw_scanline(
+    memory: &GBAMemory,
+    screen_y: u8,
+    layers: &mut [BGLayer],
+) -> [u32; HDRAW_PIXELS as usize] {
     for layer in layers.iter_mut() {
         render_affine_scanline(memory, layer, screen_y);
     }
@@ -227,12 +242,12 @@ pub fn bgm2_draw_scanline(memory: &GBAMemory, screen_y: u8, layers: &mut [BGLaye
     let combined_scanline = get_combined_layers(layers);
     let backdrop = convert_bgr555_rgba(memory.peek16(PRAM_START));
 
-    get_output_scanline(backdrop, combined_scanline)
+    get_output_scanline(backdrop, &combined_scanline)
 }
 
-pub fn bgm3_draw_scanline(memory: &GBAMemory, scanline_index: u8) -> Vec<u32> {
+pub fn bgm3_draw_scanline(memory: &GBAMemory, scanline_index: u8) -> [u32; HDRAW_PIXELS as usize] {
     // MODE 3 - 15bit colors, no pallette ram
-    let mut scanline = vec![0u32; HDRAW_PIXELS as usize];
+    let mut scanline = [0u32; HDRAW_PIXELS as usize];
     for i in 0..(HDRAW_PIXELS as u32) {
         let arr_index = (scanline_index as u32 * HDRAW_PIXELS as u32 + i) as usize;
         let addr = VRAM_START + (arr_index as u32) * 2;
@@ -246,9 +261,9 @@ pub fn bgm4_draw_scanline(
     memory: &GBAMemory,
     scanline_index: u8,
     selected_frame_addr: u32,
-) -> Vec<u32> {
+) -> [u32; HDRAW_PIXELS as usize] {
     // MODE 4 - 8bit colors, 256/1 palette
-    let mut scanline = vec![0u32; HDRAW_PIXELS as usize];
+    let mut scanline = [0u32; HDRAW_PIXELS as usize];
     for i in 0..(HDRAW_PIXELS as u32) {
         let arr_index = scanline_index as u32 * HDRAW_PIXELS as u32 + i;
         let addr = selected_frame_addr + arr_index;
@@ -263,9 +278,9 @@ pub fn bgm5_draw_scanline(
     memory: &GBAMemory,
     scanline_index: u8,
     selected_frame_addr: u32,
-) -> Vec<u32> {
+) -> [u32; HDRAW_PIXELS as usize] {
     // MODE 5 - 16bit colors, 160x128, no pallette ram
-    let mut scanline = vec![0u32; HDRAW_PIXELS as usize];
+    let mut scanline = [0u32; HDRAW_PIXELS as usize];
     let backdrop = convert_bgr555_rgba(memory.peek16(PRAM_START));
     for i in 0..(HDRAW_PIXELS as u32) {
         let color = if i < 160 && scanline_index < 128 {
