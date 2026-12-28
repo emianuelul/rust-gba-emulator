@@ -21,6 +21,8 @@ use std::sync::Once;
 
 static INIT: Once = Once::new();
 
+const MAX_STEPS_PER_FRAME: u32 = 1_000_000;
+
 #[wasm_bindgen]
 pub struct GBAEngine {
     memory: GBAMemory,
@@ -99,6 +101,14 @@ impl GBAEngine {
         self.trigger_dma_ppu_events();
 
         draw
+    }
+
+    pub fn step_frame(&mut self) {
+        for _ in 1..MAX_STEPS_PER_FRAME {
+            if self.step() {
+                return;
+            }
+        }
     }
 }
 

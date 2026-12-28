@@ -4,7 +4,6 @@ import init, { GBAEngine } from "gba-core";
 const W = 240;
 const H = 160;
 const FRAME_MS = 1000 / 59.7275;
-const MAX_STEPS_PER_FRAME = 1_000_000;
 // cpu, arm, thumb, memory, interrupt
 const DEBUG = [0, 0, 0, 0, 0];
 
@@ -137,13 +136,9 @@ export default function App() {
     const emuStart = performance.now();
     while (accRef.current >= FRAME_MS) {
       accRef.current -= FRAME_MS;
-      for (let i = 0; i < MAX_STEPS_PER_FRAME; i++) {
-        if (engine.step()) {
-          drew = true;
-          s.frames++;
-          break;
-        }
-      }
+      engine.step_frame();
+      drew = true;
+      s.frames += 1;
     }
     s.emu += performance.now() - emuStart;
 
