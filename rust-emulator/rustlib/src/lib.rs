@@ -10,10 +10,10 @@ mod system_ctrl;
 mod timers;
 mod util;
 
-use crate::cpu::Cpu;
-use crate::dma::GBADma;
+use crate::cpu::{Cpu, HaltType};
 use crate::dma::registers::RegDmaCnt;
-use crate::input::registers::{KEYCNT_ADDR, RegKeycnt, RegKeyinput};
+use crate::dma::GBADma;
+use crate::input::registers::{RegKeycnt, RegKeyinput, KEYCNT_ADDR};
 use crate::memory::GBAMemory;
 use crate::ppu::Ppu;
 use crate::timers::GBATimer;
@@ -83,8 +83,13 @@ impl GBAEngine {
             }
         }
 
+        let irq_pending =
+            u16::from(self.memory.registers.ie) & u16::from(self.memory.registers.if_) != 0;
+
         let clk = if let Some(picked) = chosen {
             std::mem::take(&mut self.pending_clk) + self.dma[picked].step(&mut self.memory)
+        } else if matches!(self.cpu.halt, HaltType::Halt) && !irq_pending {
+            std::mem::take(&mut self.pending_clk) + self.ppu.cycles_to_next_event()
         } else {
             std::mem::take(&mut self.pending_clk) + self.cpu.step(&mut self.memory)
         };
@@ -289,12 +294,23 @@ mod input_tests {
         }
     }
 
-    // The same press is mirrored into KEYCNT (used for the keypad IRQ condition).
+    // KEYCNT is written by the game (keypad IRQ config), so key presses must not touch it.
     #[test]
-    fn update_key_also_updates_keycnt() {
+    fn update_key_leaves_keycnt_untouched() {
         let mut e = engine();
+        let before = e.memory.peek16(KEYCNT_ADDR);
         e.update_key(0, false); // press A
-        assert_eq!(e.memory.peek16(KEYCNT_ADDR) & 1, 0, "KEYCNT A bit cleared");
+        assert_eq!(
+            e.memory.peek16(KEYCNT_ADDR),
+            before,
+            "KEYCNT unchanged on press"
+        );
+        e.update_key(0, true); // release A
+        assert_eq!(
+            e.memory.peek16(KEYCNT_ADDR),
+            before,
+            "KEYCNT unchanged on release"
+        );
     }
 
     // Pressing one key leaves the others untouched.

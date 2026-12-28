@@ -56,7 +56,6 @@ impl CPURegisters {
 
 pub enum HaltType {
     Halt,
-    Stop,
     Normal,
 }
 

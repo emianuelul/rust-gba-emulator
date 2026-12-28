@@ -186,6 +186,15 @@ impl Ppu {
         let start = (screen_y as u32 * HDRAW_PIXELS as u32) as usize;
         self.display.screen[start..start + HDRAW_PIXELS as usize].copy_from_slice(&scanline);
     }
+
+    pub fn cycles_to_next_event(&self) -> u32 {
+        let c = self.cycles as u32;
+        if c < HDRAW_CYCLES {
+            HDRAW_CYCLES - c
+        } else {
+            SCANLINE_CYCLES - c
+        }
+    }
 }
 
 impl Ppu {
