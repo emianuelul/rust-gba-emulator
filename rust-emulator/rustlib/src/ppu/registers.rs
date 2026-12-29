@@ -125,6 +125,112 @@ pub const BG3Y_ADDR: u32 = 0x0400_003C;
 pub const BG2PX_ADDR: u32 = 0x0400_0020;
 pub const BG3PX_ADDR: u32 = 0x0400_0030;
 
+pub const OBJX_ATR0_ADDR: u32 = 0x0700_0000;
+const OBJX_ATR0_Y_COORD: (usize, usize) = (0, 8);
+const OBJX_ATR0_ROT_SCALE: (usize, usize) = (8, 1);
+const OBJX_ATR0_DOUBLE_SIZE: (usize, usize) = (9, 1);
+const OBJX_ATR0_OBJ_DISABLE: (usize, usize) = (9, 1);
+const OBJX_ATR0_OBJ_MODE: (usize, usize) = (10, 2);
+const OBJX_ATR0_OBJ_MOSAIC: (usize, usize) = (12, 1);
+const OBJX_ATR0_COLORS_PALETTES: (usize, usize) = (13, 1);
+const OBJX_ATR0_OBJ_SHAPE: (usize, usize) = (14, 2);
+register!(
+    ObjAtr0: u16 {
+        y_coord: u8 => OBJX_ATR0_Y_COORD,
+        rot_scale: bool => OBJX_ATR0_ROT_SCALE,
+        double_size: bool => OBJX_ATR0_DOUBLE_SIZE,
+        obj_disable: bool => OBJX_ATR0_OBJ_DISABLE,
+        obj_mode: u8 => OBJX_ATR0_OBJ_MODE,
+        obj_mosaic: bool => OBJX_ATR0_OBJ_MOSAIC,
+        colors_palettes: bool => OBJX_ATR0_COLORS_PALETTES,
+        obj_shape: u8 => OBJX_ATR0_OBJ_SHAPE,
+    }
+);
+
+pub const OBJX_ATR1_ADDR: u32 = 0x0700_0002;
+const OBJX_ATR1_X_COORD: (usize, usize) = (0, 9);
+const OBJX_ATR1_ROT_SCALE_PARAM: (usize, usize) = (9, 5);
+const OBJX_ATR1_HFLIP: (usize, usize) = (12, 1);
+const OBJX_ATR1_VFLIP: (usize, usize) = (13, 1);
+const OBJX_ATR1_OBJ_SIZE: (usize, usize) = (14, 2);
+register!(
+    ObjAtr1: u16 {
+        x_coord: u16 => OBJX_ATR1_X_COORD,
+        rot_scale_param: u8 => OBJX_ATR1_ROT_SCALE_PARAM,
+        hflip: bool => OBJX_ATR1_HFLIP,
+        vflip: bool => OBJX_ATR1_VFLIP,
+        obj_size: u8 => OBJX_ATR1_OBJ_SIZE,
+    }
+);
+
+pub const OBJX_ATR2_ADDR: u32 = 0x0700_0004;
+const OBJX_ATR2_TILE_NUMBER: (usize, usize) = (0, 10);
+const OBJX_ATR2_PRIORITY: (usize, usize) = (10, 2);
+const OBJX_ATR2_PALETTE_NUMBER: (usize, usize) = (12, 4);
+register!(
+    ObjAtr2: u16 {
+        tile_number: u16 => OBJX_ATR2_TILE_NUMBER,
+        priority: u8 => OBJX_ATR2_PRIORITY,
+        palette_number: u16 => OBJX_ATR2_PALETTE_NUMBER,
+    }
+);
+
+#[derive(Clone, Copy, Default)]
+pub struct OAMObj {
+    pub atr0: ObjAtr0,
+    pub atr1: ObjAtr1,
+    pub atr2: ObjAtr2,
+    pub width: u32,
+    pub height: u32,
+    pub disabled: bool,
+}
+
+impl OAMObj {
+    pub fn new(memory: &GBAMemory, index: u32) -> Self {
+        let offset = 0x8 * index;
+
+        let atr0: ObjAtr0 = memory.peek16(OBJX_ATR0_ADDR + offset).into();
+        let atr1: ObjAtr1 = memory.peek16(OBJX_ATR1_ADDR + offset).into();
+        let atr2: ObjAtr2 = memory.peek16(OBJX_ATR2_ADDR + offset).into();
+
+        let (width, height) = get_obj_sizes(atr0.obj_shape, atr1.obj_size);
+
+        let disabled = !atr0.rot_scale && atr0.obj_disable;
+
+        let scale = if atr0.rot_scale && atr0.double_size {
+            2
+        } else {
+            1
+        };
+
+        Self {
+            atr0,
+            atr1,
+            atr2,
+            width: (width as u32) * scale,
+            height: (height as u32) * scale,
+            disabled,
+        }
+    }
+}
+
+const OBJ_SIZES: [[(u8, u8); 4]; 4] = [
+    [(8, 8), (16, 16), (32, 32), (64, 64)],
+    [(16, 8), (32, 8), (32, 16), (64, 32)],
+    [(8, 16), (8, 32), (16, 32), (32, 64)],
+    [(8, 8), (8, 8), (8, 8), (8, 8)],
+];
+
+// (width, height)
+pub fn get_obj_sizes(obj_shape: u8, obj_size: u8) -> (u8, u8) {
+    OBJ_SIZES[(obj_shape & 3) as usize][(obj_size & 3) as usize]
+}
+
+pub fn should_draw_obj(obj: OAMObj, screen_y: u8) -> bool {
+    let row = screen_y.wrapping_sub(obj.atr0.y_coord);
+    (row as u32) < obj.height
+}
+
 impl GBAMemory {
     pub fn sync_ppu_registers(&mut self, addr: u32) {
         match addr {
@@ -220,13 +326,8 @@ mod tests {
     // vcount_setting=8-15.
     #[test]
     fn dispstat_field_layout() {
-        let raw: u16 = (1 << 0)
-            | (1 << 1)
-            | (1 << 2)
-            | (1 << 3)
-            | (1 << 4)
-            | (1 << 5)
-            | (0x9C << 8); // vcount_setting = 156
+        let raw: u16 =
+            (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (0x9C << 8); // vcount_setting = 156
         let s: RegDispstat = raw.into();
         assert!(s.vblank_flag);
         assert!(s.hblank_flag);

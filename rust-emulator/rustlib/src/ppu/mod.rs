@@ -6,14 +6,15 @@ mod tests;
 use crate::interrupt::raise_interrupt;
 use crate::ppu::bgmodes_draw::{
     bgm0_draw_scanline, bgm1_draw_scanline, bgm2_draw_scanline, bgm3_draw_scanline,
-    bgm4_draw_scanline, bgm5_draw_scanline, BGLayer,
+    bgm4_draw_scanline, bgm5_draw_scanline, obj_draw_scanline, BGLayer,
 };
 
 use crate::util::constants::{
-    HDRAW_CYCLES, HDRAW_PIXELS, KB, SCANLINE_CYCLES, VBLANK_LINES, VDRAW_LINES, VRAM_START,
+    HDRAW_CYCLES, HDRAW_PIXELS, KB, OAM_OBJS, SCANLINE_CYCLES, VBLANK_LINES, VDRAW_LINES,
+    VRAM_START,
 };
 
-use crate::ppu::registers::{RegDispcnt, RegDispstat, RegVcount};
+use crate::ppu::registers::{should_draw_obj, OAMObj, RegDispcnt, RegDispstat, RegVcount};
 
 use crate::interrupt::registers::IfInterrupts::{Hblank, Vblank, Vcountermatch};
 use crate::memory::GBAMemory;
@@ -23,6 +24,7 @@ pub struct Ppu {
     cycles: usize,
     pub hblank: bool,
     pub vblank: bool,
+    objs: [OAMObj; 128],
 }
 
 pub struct GBADisplay {
@@ -51,6 +53,7 @@ impl Ppu {
             cycles: 0,
             hblank: false,
             vblank: false,
+            objs: [OAMObj::default(); 128],
         }
     }
 }
@@ -80,46 +83,38 @@ fn init_active_layers(dispcnt: RegDispcnt) -> Vec<u8> {
     result
 }
 
-fn init_layers(memory: &GBAMemory, active_layers: Vec<u8>, bg_mode: u8) -> Vec<BGLayer> {
-    let mut result: Vec<BGLayer> = Vec::new();
-
-    for active_layer in active_layers {
-        let cnt = memory.registers.bgcnt[active_layer as usize];
-        let xy = (
-            memory.registers.bghofs[active_layer as usize].offset,
-            memory.registers.bgvofs[active_layer as usize].offset,
-        );
-        let sc_addr = VRAM_START + cnt.screen_base_block as u32 * 2 * KB;
-        let (width, height) = match cnt.screen_size {
-            0 => (256, 256),
-            1 => (512, 256),
-            2 => (256, 512),
-            3 => (512, 512),
-            _ => {
-                unreachable!()
-            }
-        };
-
-        let kind = matches!((bg_mode, active_layer), (1, 2) | (2, 2) | (2, 3));
-
-        result.push(BGLayer {
-            bg_index: active_layer as usize,
-            cnt,
-            xy,
-            sc_addr,
-            width,
-            height,
-            scanline: [None; HDRAW_PIXELS as usize],
-            kind,
-        });
+impl Ppu {
+    fn parse_oam(&mut self, memory: &GBAMemory) {
+        self.objs = std::array::from_fn(|i| OAMObj::new(memory, i as u32));
     }
 
-    result
-}
-
-impl Ppu {
     fn draw_scanline(&mut self, memory: &mut GBAMemory, screen_y: u8) {
         let dispcnt: RegDispcnt = memory.registers.dispcnt;
+
+        if memory.oam_dirty {
+            self.parse_oam(memory);
+            memory.oam_dirty = false;
+        }
+
+        let mut obj_scanline: [Option<(u8, u32)>; HDRAW_PIXELS as usize] =
+            [None; HDRAW_PIXELS as usize];
+
+        if dispcnt.disp_obj {
+            for i in 0..(OAM_OBJS as usize) {
+                if self.objs[i].disabled || !should_draw_obj(self.objs[i], screen_y) {
+                    continue;
+                }
+
+                obj_draw_scanline(
+                    memory,
+                    screen_y,
+                    &self.objs[i],
+                    &mut obj_scanline,
+                    dispcnt.obj_char_vram_mapping,
+                    matches!(dispcnt.bg_mode, 3..=5),
+                );
+            }
+        }
         let scanline: [u32; HDRAW_PIXELS as usize] = match dispcnt.bg_mode {
             // tile modes
             0..=2 => {
@@ -132,20 +127,20 @@ impl Ppu {
                         // 1 - text
                         // 2 - text
                         // 3 - text
-                        bgm0_draw_scanline(memory, screen_y, &mut layers)
+                        bgm0_draw_scanline(memory, screen_y, &mut layers, &obj_scanline)
                     }
 
                     1 => {
                         // 0 - text
                         // 1 - text
                         // 2 - affine
-                        bgm1_draw_scanline(memory, screen_y, &mut layers)
+                        bgm1_draw_scanline(memory, screen_y, &mut layers, &obj_scanline)
                     }
 
                     2 => {
                         // 2 - affine
                         // 3 - affine
-                        bgm2_draw_scanline(memory, screen_y, &mut layers)
+                        bgm2_draw_scanline(memory, screen_y, &mut layers, &obj_scanline)
                     }
 
                     _ => {
@@ -165,11 +160,11 @@ impl Ppu {
                 };
 
                 match dispcnt.bg_mode {
-                    3 => bgm3_draw_scanline(memory, screen_y),
+                    3 => bgm3_draw_scanline(memory, screen_y, &obj_scanline),
 
-                    4 => bgm4_draw_scanline(memory, screen_y, selected_frame_addr),
+                    4 => bgm4_draw_scanline(memory, screen_y, selected_frame_addr, &obj_scanline),
 
-                    5 => bgm5_draw_scanline(memory, screen_y, selected_frame_addr),
+                    5 => bgm5_draw_scanline(memory, screen_y, selected_frame_addr, &obj_scanline),
 
                     _ => {
                         unreachable!()
@@ -255,4 +250,41 @@ impl Ppu {
         memory.publish_dispstat(dispstat);
         frame_ready
     }
+}
+
+fn init_layers(memory: &GBAMemory, active_layers: Vec<u8>, bg_mode: u8) -> Vec<BGLayer> {
+    let mut result: Vec<BGLayer> = Vec::new();
+
+    for active_layer in active_layers {
+        let cnt = memory.registers.bgcnt[active_layer as usize];
+        let xy = (
+            memory.registers.bghofs[active_layer as usize].offset,
+            memory.registers.bgvofs[active_layer as usize].offset,
+        );
+        let sc_addr = VRAM_START + cnt.screen_base_block as u32 * 2 * KB;
+        let (width, height) = match cnt.screen_size {
+            0 => (256, 256),
+            1 => (512, 256),
+            2 => (256, 512),
+            3 => (512, 512),
+            _ => {
+                unreachable!()
+            }
+        };
+
+        let kind = matches!((bg_mode, active_layer), (1, 2) | (2, 2) | (2, 3));
+
+        result.push(BGLayer {
+            bg_index: active_layer as usize,
+            cnt,
+            xy,
+            sc_addr,
+            width,
+            height,
+            scanline: [None; HDRAW_PIXELS as usize],
+            kind,
+        });
+    }
+
+    result
 }
