@@ -85,6 +85,7 @@ pub struct GBAMemory {
     pub registers: Registers,
     pub cache: Cache,
     pub reload: [u16; 4],
+    pub oam_dirty: bool,
 }
 
 // INIT
@@ -270,6 +271,7 @@ impl GBAMemory {
             cache: Cache::new(),
             reload: [0, 0, 0, 0],
             registers: Registers::default(),
+            oam_dirty: true,
         };
 
         // REMOVE: AFTER BIOS INIT

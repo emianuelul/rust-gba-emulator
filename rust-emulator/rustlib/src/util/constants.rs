@@ -24,6 +24,10 @@ pub const PRAM_START: u32 = 0x0500_0000;
 pub const KB: u32 = 1024;
 pub const BIOS_INTERRUPT_REGISTER_ADDR: u32 = 0x03007FF8;
 
+pub const OAM_OBJS: u32 = 128;
+pub const OAM_SPRITES_ADDR: u32 = 0x0601_0000;
+pub const OAM_PRAM_START: u32 = 0x0500_0200;
+
 #[cfg(test)]
 mod tests {
     use super::*;
