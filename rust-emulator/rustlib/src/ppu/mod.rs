@@ -4,14 +4,12 @@ pub mod registers;
 mod tests;
 
 use crate::interrupt::raise_interrupt;
-use crate::ppu::bgmodes_draw::{
-    bgm0_draw_scanline, bgm1_draw_scanline, bgm2_draw_scanline, bgm3_draw_scanline,
-    bgm4_draw_scanline, bgm5_draw_scanline, obj_draw_scanline, BGLayer,
-};
-
-use crate::util::constants::{
-    HDRAW_CYCLES, HDRAW_PIXELS, KB, OAM_OBJS, SCANLINE_CYCLES, VBLANK_LINES, VDRAW_LINES,
-    VRAM_START,
+use crate::{
+    ppu::bgmodes_draw::BGLayer,
+    util::constants::{
+        HDRAW_CYCLES, HDRAW_PIXELS, KB, OAM_OBJS, SCANLINE_CYCLES, VBLANK_LINES, VDRAW_LINES,
+        VRAM_START,
+    },
 };
 
 use crate::ppu::registers::{should_draw_obj, OAMObj, RegDispcnt, RegDispstat, RegVcount};
@@ -105,7 +103,7 @@ impl Ppu {
                     continue;
                 }
 
-                obj_draw_scanline(
+                self.obj_draw_scanline(
                     memory,
                     screen_y,
                     &self.objs[i],
@@ -127,20 +125,20 @@ impl Ppu {
                         // 1 - text
                         // 2 - text
                         // 3 - text
-                        bgm0_draw_scanline(memory, screen_y, &mut layers, &obj_scanline)
+                        self.bgm0_draw_scanline(memory, screen_y, &mut layers, &obj_scanline)
                     }
 
                     1 => {
                         // 0 - text
                         // 1 - text
                         // 2 - affine
-                        bgm1_draw_scanline(memory, screen_y, &mut layers, &obj_scanline)
+                        self.bgm1_draw_scanline(memory, screen_y, &mut layers, &obj_scanline)
                     }
 
                     2 => {
                         // 2 - affine
                         // 3 - affine
-                        bgm2_draw_scanline(memory, screen_y, &mut layers, &obj_scanline)
+                        self.bgm2_draw_scanline(memory, screen_y, &mut layers, &obj_scanline)
                     }
 
                     _ => {
@@ -160,11 +158,21 @@ impl Ppu {
                 };
 
                 match dispcnt.bg_mode {
-                    3 => bgm3_draw_scanline(memory, screen_y, &obj_scanline),
+                    3 => self.bgm3_draw_scanline(memory, screen_y, &obj_scanline),
 
-                    4 => bgm4_draw_scanline(memory, screen_y, selected_frame_addr, &obj_scanline),
+                    4 => self.bgm4_draw_scanline(
+                        memory,
+                        screen_y,
+                        selected_frame_addr,
+                        &obj_scanline,
+                    ),
 
-                    5 => bgm5_draw_scanline(memory, screen_y, selected_frame_addr, &obj_scanline),
+                    5 => self.bgm5_draw_scanline(
+                        memory,
+                        screen_y,
+                        selected_frame_addr,
+                        &obj_scanline,
+                    ),
 
                     _ => {
                         unreachable!()

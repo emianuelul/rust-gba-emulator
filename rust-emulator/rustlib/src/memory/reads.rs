@@ -319,6 +319,11 @@ impl GBAMemory {
         }
     }
 
+    pub fn peek16_display(&self, addr: u32) -> u16 {
+        let addr = align16(addr);
+        self.read16_display(addr)
+    }
+
     pub fn read32(&self, addr: u32) -> (u32, u32) {
         let addr = align32(addr);
 

@@ -1,4 +1,4 @@
-use crate::{memory::GBAMemory, register};
+use crate::{memory::GBAMemory, ppu::Ppu, register};
 
 pub const PPU_ADDR_START: u32 = 0x0400_0000;
 pub const PPU_ADDR_END: u32 = 0x0400_003F;
@@ -183,15 +183,17 @@ pub struct OAMObj {
     pub width: u32,
     pub height: u32,
     pub disabled: bool,
+    pub affine_param: i32,
 }
 
 impl OAMObj {
     pub fn new(memory: &GBAMemory, index: u32) -> Self {
         let offset = 0x8 * index;
 
-        let atr0: ObjAtr0 = memory.peek16(OBJX_ATR0_ADDR + offset).into();
-        let atr1: ObjAtr1 = memory.peek16(OBJX_ATR1_ADDR + offset).into();
-        let atr2: ObjAtr2 = memory.peek16(OBJX_ATR2_ADDR + offset).into();
+        let atr0: ObjAtr0 = memory.peek16_display(OBJX_ATR0_ADDR + offset).into();
+        let atr1: ObjAtr1 = memory.peek16_display(OBJX_ATR1_ADDR + offset).into();
+        let atr2: ObjAtr2 = memory.peek16_display(OBJX_ATR2_ADDR + offset).into();
+        let affine_param: i32 = memory.peek16_display(OBJX_ATR2_ADDR + offset + 0x2) as i16 as i32;
 
         let (width, height) = get_obj_sizes(atr0.obj_shape, atr1.obj_size);
 
@@ -210,7 +212,23 @@ impl OAMObj {
             width: (width as u32) * scale,
             height: (height as u32) * scale,
             disabled,
+            affine_param,
         }
+    }
+}
+
+impl Ppu {
+    pub fn get_affine_params(&self, index: u32) -> [i32; 4] {
+        // set 0 > 0 1 2 3
+        // set 1 > 4 5 6 7
+
+        let offset = 4 * index as usize;
+        let pa = self.objs[offset].affine_param;
+        let pb = self.objs[offset + 1].affine_param;
+        let pc = self.objs[offset + 2].affine_param;
+        let pd = self.objs[offset + 3].affine_param;
+
+        [pa, pb, pc, pd]
     }
 }
 
