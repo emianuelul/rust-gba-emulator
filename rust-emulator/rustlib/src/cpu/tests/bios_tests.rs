@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn declared_empty_swis_do_not_panic() {
         let (mut cpu, mut mem) = setup();
-        for comment in [0x00, 0x01, 0x03, 0x08, 0x09, 0x0A, 0x0D] {
+        for comment in [0x00, 0x01, 0x03, 0x0D] {
             assert_eq!(cpu.execute_swi(&mut mem, comment), 0, "SWI {comment:#X}");
         }
     }
@@ -320,5 +320,58 @@ mod tests {
         cpu.set_register_value(0, 3);
         cpu.set_register_value(1, 100);
         assert_eq!(cpu.execute_swi(&mut mem, 0x07), 4 + 13 * 5 + 7);
+    }
+
+    #[test]
+    fn arctan_matches_f64_atan() {
+        let (mut cpu, mut mem) = setup();
+        let mut worst = 0i32;
+
+        for tan in (-0x4000i32..=0x4000).step_by(7) {
+            cpu.set_register_value(0, tan as u32);
+            cpu.execute_swi(&mut mem, 0x09);
+            let got = cpu.get_register_value(0) as i32;
+
+            let want = ((tan as f64 / 16384.0).atan() * 32768.0 / std::f64::consts::PI).round() as i32;
+            worst = worst.max((got - want).abs());
+        }
+
+        assert!(worst <= 1, "worst error {worst}");
+    }
+
+    #[test]
+    fn arctan2_matches_f64_atan2() {
+        let (mut cpu, mut mem) = setup();
+        let mut worst = 0i32;
+
+        for step in 0..1024 {
+            let angle = step as f64 / 1024.0 * std::f64::consts::TAU;
+            let x = (angle.cos() * 0x3000 as f64).round() as i32;
+            let y = (angle.sin() * 0x3000 as f64).round() as i32;
+
+            cpu.set_register_value(0, x as u32);
+            cpu.set_register_value(1, y as u32);
+            cpu.execute_swi(&mut mem, 0x0A);
+            let got = cpu.get_register_value(0) as i32;
+
+            let want = ((y as f64).atan2(x as f64).rem_euclid(std::f64::consts::TAU) * 32768.0
+                / std::f64::consts::PI)
+                .round() as i32;
+            let diff = (got - want).rem_euclid(0x10000);
+            worst = worst.max(diff.min(0x10000 - diff));
+        }
+
+        assert!(worst <= 1, "worst error {worst}");
+    }
+
+    #[test]
+    fn arctan2_axes() {
+        let (mut cpu, mut mem) = setup();
+        for (x, y, want) in [(1, 0, 0x0000), (0, 1, 0x4000), (-1, 0, 0x8000), (0, -1, 0xC000)] {
+            cpu.set_register_value(0, x as u32);
+            cpu.set_register_value(1, y as u32);
+            cpu.execute_swi(&mut mem, 0x0A);
+            assert_eq!(cpu.get_register_value(0), want, "x={x} y={y}");
+        }
     }
 }

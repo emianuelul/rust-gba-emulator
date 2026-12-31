@@ -1,4 +1,4 @@
-use std::path::absolute;
+use std::f64::consts::{PI, TAU};
 
 use crate::{
     cpu::{Cpu, HaltType, IntrWait},
@@ -12,12 +12,29 @@ use crate::{
 
 const HALT_CLK: u32 = 4;
 const INTR_WAIT_CLK: u32 = 12;
+const ARCTAN_CLK: u32 = 55;
 
 fn div_clk(number: i32, denom: i32) -> u32 {
     let loops =
         denom.unsigned_abs().leading_zeros() as i32 - number.unsigned_abs().leading_zeros() as i32;
 
     4 + 13 * loops.max(1) as u32 + 7
+}
+
+fn sqrt_clk(value: u32) -> u32 {
+    let rounds = (32 - value.leading_zeros()).div_ceil(2);
+
+    8 + 10 * rounds.max(1) + 6
+}
+
+fn arctan(tan: i32) -> i32 {
+    ((tan as f64 / 16_384.0).atan() * 32_768.0 / PI).round() as i32
+}
+
+fn arctan2(x: i32, y: i32) -> u32 {
+    let angle = (y as f64).atan2(x as f64).rem_euclid(TAU);
+
+    ((angle * 32768.0 / PI).round() as u32) & 0xFFFF
 }
 
 // SWI Logic
@@ -135,13 +152,38 @@ impl Cpu {
             }
 
             // SQRT
-            0x08 => {}
+            0x08 => {
+                let data = self.get_register_value(0);
+
+                let r0 = (data as f32).sqrt() as u32;
+
+                self.set_register_value(0, r0);
+
+                clk += sqrt_clk(data);
+            }
 
             //ArcTAn
-            0x09 => {}
+            0x09 => {
+                let tan = self.get_register_value(0) as i32;
+
+                let r0 = arctan(tan);
+
+                self.set_register_value(0, r0 as u32);
+
+                clk += ARCTAN_CLK;
+            }
 
             // ArcTan2
-            0x0A => {}
+            0x0A => {
+                let x = self.get_register_value(0) as i16 as i32;
+                let y = self.get_register_value(1) as i16 as i32;
+
+                let r0 = arctan2(x, y);
+
+                self.set_register_value(0, r0);
+
+                clk += ARCTAN_CLK;
+            }
 
             // CPUSet
             0x0B => {
