@@ -76,6 +76,20 @@ pub struct Registers {
     pub imc: RegImc,
 }
 
+pub struct DirtyFlags {
+    pub oam: bool,
+    pub keycnt: bool,
+}
+
+impl Default for DirtyFlags {
+    fn default() -> Self {
+        Self {
+            oam: true,
+            keycnt: false,
+        }
+    }
+}
+
 pub struct GBAMemory {
     last_access: Cell<(u32, u8)>,
     fetched_opcode: Cell<u32>,
@@ -85,7 +99,7 @@ pub struct GBAMemory {
     pub registers: Registers,
     pub cache: Cache,
     pub reload: [u16; 4],
-    pub oam_dirty: bool,
+    pub dirty: DirtyFlags,
 }
 
 // INIT
@@ -271,7 +285,7 @@ impl GBAMemory {
             cache: Cache::new(),
             reload: [0, 0, 0, 0],
             registers: Registers::default(),
-            oam_dirty: true,
+            dirty: DirtyFlags::default(),
         };
 
         // REMOVE: AFTER BIOS INIT

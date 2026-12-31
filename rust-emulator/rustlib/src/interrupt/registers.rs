@@ -98,68 +98,6 @@ impl GBAMemory {
     }
 }
 
-pub fn get_pending_interrupts(if_reg: RegIf) -> Vec<IfInterrupts> {
-    let mut result: Vec<IfInterrupts> = Vec::new();
-
-    if if_reg.vblank {
-        result.push(IfInterrupts::Vblank);
-    }
-
-    if if_reg.hblank {
-        result.push(IfInterrupts::Hblank);
-    }
-
-    if if_reg.timer0 {
-        result.push(IfInterrupts::Timer0);
-    }
-
-    if if_reg.timer1 {
-        result.push(IfInterrupts::Timer1);
-    }
-
-    if if_reg.timer2 {
-        result.push(IfInterrupts::Timer2);
-    }
-
-    if if_reg.timer3 {
-        result.push(IfInterrupts::Timer3);
-    }
-
-    if if_reg.dma0 {
-        result.push(IfInterrupts::Dma0);
-    }
-
-    if if_reg.dma1 {
-        result.push(IfInterrupts::Dma1);
-    }
-
-    if if_reg.dma2 {
-        result.push(IfInterrupts::Dma2);
-    }
-
-    if if_reg.dma3 {
-        result.push(IfInterrupts::Dma3);
-    }
-
-    if if_reg.keypad {
-        result.push(IfInterrupts::Keypad);
-    }
-
-    if if_reg.gamepak {
-        result.push(IfInterrupts::Gamepak);
-    }
-
-    if if_reg.vcounter_match {
-        result.push(IfInterrupts::Vcountermatch);
-    }
-
-    if if_reg.serial_communication {
-        result.push(IfInterrupts::Serialcommunication);
-    }
-
-    result
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,24 +144,5 @@ mod tests {
         let r: RegIf = raw.into();
         let back: u16 = r.into();
         assert_eq!(back, raw);
-    }
-
-    // get_pending_interrupts lists exactly the set bits. Note: the enum variant
-    // for timer1 is named `Timer` (no digit) in the source.
-    #[test]
-    fn pending_interrupts_from_flags() {
-        let r: RegIf = ((1 << 0) | (1 << 1) | (1 << 13)).into();
-        let pending = get_pending_interrupts(r);
-        assert!(pending.contains(&IfInterrupts::Vblank));
-        assert!(pending.contains(&IfInterrupts::Hblank));
-        assert!(pending.contains(&IfInterrupts::Gamepak));
-        assert_eq!(pending.len(), 3);
-    }
-
-    // No bits set yields no pending interrupts.
-    #[test]
-    fn pending_interrupts_empty() {
-        let r: RegIf = 0u16.into();
-        assert!(get_pending_interrupts(r).is_empty());
     }
 }

@@ -12,7 +12,7 @@ use crate::{
     },
 };
 
-use crate::ppu::registers::{should_draw_obj, OAMObj, RegDispcnt, RegDispstat, RegVcount};
+use crate::ppu::registers::{OAMObj, RegDispcnt, RegDispstat, RegVcount, should_draw_obj};
 
 use crate::interrupt::registers::IfInterrupts::{Hblank, Vblank, Vcountermatch};
 use crate::memory::GBAMemory;
@@ -89,9 +89,9 @@ impl Ppu {
     fn draw_scanline(&mut self, memory: &mut GBAMemory, screen_y: u8) {
         let dispcnt: RegDispcnt = memory.registers.dispcnt;
 
-        if memory.oam_dirty {
+        if memory.dirty.oam {
             self.parse_oam(memory);
-            memory.oam_dirty = false;
+            memory.dirty.oam = false;
         }
 
         let mut obj_scanline: [Option<(u8, u32)>; HDRAW_PIXELS as usize] =

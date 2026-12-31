@@ -36,7 +36,7 @@ register!(
         r_btn: bool => (8, 1),
         l_btn: bool => (9, 1),
         irq_enable: bool => (14, 1),
-        irq_condiiton: bool => (15, 1)
+        irq_condition: bool => (15, 1)
     }
 );
 
@@ -45,7 +45,10 @@ impl GBAMemory {
         match addr {
             KEYINPUT_ADDR => self.registers.keyinput = self.peek_io16(KEYINPUT_ADDR).into(),
 
-            KEYCNT_ADDR => self.registers.keycnt = self.peek_io16(KEYCNT_ADDR).into(),
+            KEYCNT_ADDR => {
+                self.registers.keycnt = self.peek_io16(KEYCNT_ADDR).into();
+                self.dirty.keycnt = true;
+            }
 
             _ => {}
         }
@@ -103,7 +106,7 @@ mod tests {
         let en: RegKeycnt = (1u16 << 14).into();
         assert!(en.irq_enable);
         let cond: RegKeycnt = (1u16 << 15).into();
-        assert!(cond.irq_condiiton);
+        assert!(cond.irq_condition);
         // Key bits share the same positions as KEYINPUT.
         let a: RegKeycnt = 1u16.into();
         assert!(a.a_btn);

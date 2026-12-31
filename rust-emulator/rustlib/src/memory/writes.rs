@@ -203,7 +203,7 @@ impl GBAMemory {
             0x07000000..=0x07FFFFFF => {
                 let index = ((addr - 0x07000000) % self.display.oam.len() as u32) as usize;
                 self.display.oam[index] = data;
-                self.oam_dirty = true;
+                self.dirty.oam = true;
             }
 
             _ => {
