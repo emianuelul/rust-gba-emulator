@@ -1,3 +1,5 @@
+use std::path::absolute;
+
 use crate::{
     cpu::{Cpu, HaltType, IntrWait},
     interrupt::registers::IME_ADDR,
@@ -7,6 +9,16 @@ use crate::{
         utility_fns::{align16, align32},
     },
 };
+
+const HALT_CLK: u32 = 4;
+const INTR_WAIT_CLK: u32 = 12;
+
+fn div_clk(number: i32, denom: i32) -> u32 {
+    let loops =
+        denom.unsigned_abs().leading_zeros() as i32 - number.unsigned_abs().leading_zeros() as i32;
+
+    4 + 13 * loops.max(1) as u32 + 7
+}
 
 // SWI Logic
 impl Cpu {
@@ -22,6 +34,8 @@ impl Cpu {
             // Halt
             0x02 => {
                 self.halt = HaltType::Halt;
+
+                clk += HALT_CLK;
             }
 
             // Stop
@@ -48,12 +62,77 @@ impl Cpu {
                     });
                     self.halt = HaltType::Halt;
                 }
+
+                clk += INTR_WAIT_CLK;
             }
+
             // Div
-            0x06 => {}
+            0x06 => {
+                let number = self.get_register_value(0) as i32;
+                let denom = self.get_register_value(1) as i32;
+
+                let r0 = if denom != 0 {
+                    number.wrapping_div(denom)
+                } else {
+                    if number < 0 {
+                        -1
+                    } else {
+                        1
+                    }
+                } as u32;
+
+                let r1 = if denom != 0 {
+                    number.wrapping_rem(denom)
+                } else {
+                    if number < 0 {
+                        -1
+                    } else {
+                        1
+                    }
+                } as u32;
+
+                let r3 = (r0 as i32).unsigned_abs();
+
+                self.set_register_value(0, r0);
+                self.set_register_value(1, r1);
+                self.set_register_value(2, r3);
+
+                clk += div_clk(number, denom);
+            }
 
             // DivArm
-            0x07 => {}
+            0x07 => {
+                let number = self.get_register_value(1) as i32;
+                let denom = self.get_register_value(0) as i32;
+
+                let r0 = if denom != 0 {
+                    number.wrapping_div(denom)
+                } else {
+                    if number < 0 {
+                        -1
+                    } else {
+                        1
+                    }
+                } as u32;
+
+                let r1 = if denom != 0 {
+                    number.wrapping_rem(denom)
+                } else {
+                    if number < 0 {
+                        -1
+                    } else {
+                        1
+                    }
+                } as u32;
+
+                let r3 = (r0 as i32).unsigned_abs();
+
+                self.set_register_value(0, r0);
+                self.set_register_value(1, r1);
+                self.set_register_value(2, r3);
+
+                clk += div_clk(number, denom);
+            }
 
             // SQRT
             0x08 => {}

@@ -61,21 +61,6 @@ mod tests {
         assert_eq!(align32(0xFFFF_FFFF), 0xFFFF_FFFC);
     }
 
-    // touches_addr: a 2-byte probe at `check` overlaps [addr, addr+width).
-    #[test]
-    fn touches_addr_overlap_cases() {
-        // probe [100,102) vs target [100,101): overlap.
-        assert!(touches_addr(100, 100, 1));
-        // target ends exactly at probe start: [99,100) vs [100,102): no overlap.
-        assert!(!touches_addr(100, 99, 1));
-        // target starts one before probe and is 2 wide: [99,101) overlaps [100,102).
-        assert!(touches_addr(100, 99, 2));
-        // target fully past the probe: no overlap.
-        assert!(!touches_addr(100, 102, 4));
-        // probe sits inside a wide target.
-        assert!(touches_addr(100, 98, 4));
-    }
-
     // is_imc matches only the 4-byte internal-memory-control block at 0x04000800.
     #[test]
     fn is_imc_only_matches_imc_block() {

@@ -290,8 +290,35 @@ mod tests {
     #[test]
     fn declared_empty_swis_do_not_panic() {
         let (mut cpu, mut mem) = setup();
-        for comment in [0x00, 0x01, 0x03, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0D] {
+        for comment in [0x00, 0x01, 0x03, 0x08, 0x09, 0x0A, 0x0D] {
             assert_eq!(cpu.execute_swi(&mut mem, comment), 0, "SWI {comment:#X}");
         }
+    }
+
+    // Div cost = 4 + 13 * loops + 7, where loops is how far the denominator's
+    // top bit is from the numerator's (at least 1), using absolute values.
+    #[test]
+    fn div_clk_scales_with_operand_bit_lengths() {
+        let (mut cpu, mut mem) = setup();
+
+        // 100 / 3: 7 bits vs 2 bits -> 5 loops.
+        cpu.set_register_value(0, 100);
+        cpu.set_register_value(1, 3);
+        assert_eq!(cpu.execute_swi(&mut mem, 0x06), 4 + 13 * 5 + 7);
+
+        // -100 / 3 costs the same as 100 / 3.
+        cpu.set_register_value(0, (-100i32) as u32);
+        cpu.set_register_value(1, 3);
+        assert_eq!(cpu.execute_swi(&mut mem, 0x06), 4 + 13 * 5 + 7);
+
+        // 3 / 100: denominator longer than numerator -> still 1 loop.
+        cpu.set_register_value(0, 3);
+        cpu.set_register_value(1, 100);
+        assert_eq!(cpu.execute_swi(&mut mem, 0x06), 4 + 13 + 7);
+
+        // DivArm swaps the inputs (r0 = denom, r1 = number), so 100 / 3 is 5 loops.
+        cpu.set_register_value(0, 3);
+        cpu.set_register_value(1, 100);
+        assert_eq!(cpu.execute_swi(&mut mem, 0x07), 4 + 13 * 5 + 7);
     }
 }
